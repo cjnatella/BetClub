@@ -396,7 +396,7 @@ html.nosplash #splash{display:none}
 
 <script>
 'use strict';
-const APP_VERSION = '6 (1 Dec, matchday graphics)';
+const APP_VERSION = '7 (1 Dec, steadier sound)';
 /* ================= basics ================= */
 const $ = s => document.querySelector(s);
 const h = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1491,29 +1491,59 @@ function silentWav() {
   v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true); b.fill(128, 44);
   let s = ''; b.forEach(x => s += String.fromCharCode(x)); return 'data:audio/wav;base64,' + btoa(s);
 }
-function audioCtx() {
+function audioCtx(fresh) {
   // iPhone: ask for the 'playback' audio session so sounds play even with the side switch on silent.
   try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) {}
-  if (!SND.ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; SND.ctx = new C(); }
+  const C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
+  if (fresh && SND.ctx) { try { SND.ctx.close(); } catch (e) {} SND.ctx = null; }
+  if (!SND.ctx) { SND.ctx = new C(); SND.primed = false; }
   if (SND.ctx.state !== 'running') { try { SND.ctx.resume(); } catch (e) {} }
   loadSounds(SND.ctx);
   return SND.ctx;
 }
-/* Older iPhones only release web audio after a real media element has played inside a tap. */
+/* Each clip also gets an ordinary media player. iPhones treat those as real media: they play with the
+   side switch on silent and are not paused by iOS when the app sits idle, which web audio can be. */
+SND.media = {};
+function mediaEl(file) {
+  let el = SND.media[file];
+  if (!el) {
+    el = new Audio(SOUND_FILES[file]); el.preload = 'auto';
+    el.setAttribute('playsinline', ''); el.setAttribute('x-webkit-airplay', 'deny');
+    try { el.disableRemotePlayback = true; } catch (e) {}
+    SND.media[file] = el;
+  }
+  return el;
+}
+/* A player must first be started inside a tap; after that the app can play it at any time (for results). */
+function unlockMedia() {
+  Object.keys(SOUND_FILES).forEach(f => {
+    const el = mediaEl(f);
+    if (el._ok || el._trying) return;
+    el._trying = true; el.muted = true;
+    const done = ok => { el._trying = false; if (ok) el._ok = true; if (el._want) { el.muted = false; return; } el.pause(); try { el.currentTime = 0; } catch (e) {} el.muted = false; };
+    let p; try { p = el.play(); } catch (e) { done(false); return; }
+    if (p && p.then) p.then(() => done(true), () => done(false)); else done(true);
+  });
+}
 function unlockAudio() {
   if (!soundOn()) return;
-  const ctx = audioCtx();
+  unlockMedia();
+  const ctx = audioCtx(SND.needFresh); SND.needFresh = false;
   if (!SND.el) {
     try { SND.el = new Audio(silentWav()); SND.el.setAttribute('playsinline', ''); SND.el.setAttribute('x-webkit-airplay', 'deny'); SND.el.preload = 'auto'; } catch (e) {}
   }
   if (SND.el && !SND.unlocked) { const pr = SND.el.play(); if (pr && pr.then) pr.then(() => { SND.unlocked = true; }).catch(() => {}); }
   if (ctx && ctx.state === 'running' && !SND.primed) {
-    // a tiny silent buffer started inside a tap wakes the audio engine on iOS
     try { const b = ctx.createBuffer(1, 1, 22050), src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); src.start(0); SND.primed = true; } catch (e) {}
   }
+  // If the engine will not wake (iOS can leave it stuck after the screen locks), build a new one on the next tap.
+  if (ctx && ctx.state !== 'running') { const c = ctx; setTimeout(() => { if (c === SND.ctx && c.state !== 'running') SND.needFresh = true; }, 400); }
 }
 ['touchend', 'pointerdown', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { capture: true, passive: true }));
-document.addEventListener('visibilitychange', () => { if (!document.hidden && SND.ctx && SND.ctx.state !== 'running') { try { SND.ctx.resume(); } catch (e) {} } });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { SND.unlocked = false; return; }
+  if (SND.ctx && SND.ctx.state !== 'running') { try { SND.ctx.resume(); } catch (e) {} const c = SND.ctx; setTimeout(() => { if (c === SND.ctx && c.state !== 'running') SND.needFresh = true; }, 400); }
+});
 /* Recorded sounds (Freesound, see Settings > Sound credits). */
 const SOUND_FILES = { goal: 'sounds/goal.mp3', owngoal: 'sounds/owngoal.mp3', whistle: 'sounds/whistle.mp3', ooh: 'sounds/ooh.mp3', corner: 'sounds/corner.mp3', sub: 'sounds/sub.mp3' };
 /* What each app sound plays: [file, start offsets in seconds]. Whistles repeat for the bigger moments. */
@@ -1540,18 +1570,33 @@ function playBuffer(ctx, b, when) {
 }
 function playSound(name) {
   if (!soundOn() || !SOUNDS[name]) return;
+  const [file, offsets] = SOUNDS[name];
+  offsets.forEach((o, i) => { if (!i) playOne(file); else setTimeout(() => playOne(file), o * 1000); });
+}
+function playOne(file) {
+  const el = mediaEl(file);
+  el._want = true;
   try {
-    const ctx = audioCtx(); if (!ctx) { SND.lastErr = 'This browser has no Web Audio'; return; }
-    const [file, offsets] = SOUNDS[name];
-    const go = () => { const b = SND.buf[file]; if (!b) return; const t = ctx.currentTime + .02; offsets.forEach(o => playBuffer(ctx, b, t + o)); };
+    el.muted = false;
+    try { el.currentTime = 0; } catch (e) {}
+    const p = el.play();
+    if (p && p.then) p.then(() => { el._want = false; el._ok = true; SND.via = 'media player'; }, e => { el._want = false; SND.lastErr = 'Media player: ' + (e && e.name || e); playWeb(file); });
+    else { el._want = false; SND.via = 'media player'; }
+  } catch (e) { el._want = false; playWeb(file); }
+}
+/* Backup path: web audio, rebuilding the engine if iOS has left it stuck. */
+function playWeb(file) {
+  try {
+    let ctx = audioCtx(); if (!ctx) return;
+    const go = c => { const b = SND.buf[file]; if (b) { playBuffer(c, b, c.currentTime + .02); SND.via = 'web audio'; } };
     const ready = SND.buf[file] ? Promise.resolve() : loadSounds(ctx);
-    Promise.all([ready, ctx.state === 'running' ? null : ctx.resume()]).then(go).catch(e => { SND.lastErr = String(e && e.message || e); });
+    if (ctx.state === 'running') ready.then(() => go(ctx));
+    else { try { ctx.resume(); } catch (e) {} ready.then(() => setTimeout(() => { if (ctx.state !== 'running') ctx = audioCtx(true); go(ctx); }, 250)); }
   } catch (e) { SND.lastErr = String(e && e.message || e); }
 }
 function audioReport() {
-  const c = SND.ctx;
-  const sess = navigator.audioSession ? navigator.audioSession.type : 'not supported';
-  return 'Audio engine: ' + (c ? c.state : 'not started') + ' · session: ' + sess + (SND.lastErr ? ' · error: ' + SND.lastErr : '');
+  const c = SND.ctx, ready = Object.values(SND.media).filter(e => e._ok).length;
+  return 'Playing through: ' + (SND.via || 'nothing yet') + ' · players ready: ' + ready + ' of ' + Object.keys(SOUND_FILES).length + ' · backup engine: ' + (c ? c.state : 'not started') + (SND.lastErr ? ' · last problem: ' + SND.lastErr : '');
 }
 
 
