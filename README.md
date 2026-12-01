@@ -50,3 +50,14 @@ Apps Script keeps serving the old version until you publish a new one: **Deploy 
 - **Privacy**: the web app URL and key are stored only on your phone. The app's code holds no betting data.
 - New accas are still made with the Acca menu in the sheet. Once made, they appear in the app to follow live.
 - To make a new key (for example if you shared it by mistake), run **bcResetKey** in Apps Script and enter the new key in the app's Settings.
+
+## Sound credits
+
+All recordings come from Freesound and were trimmed and levelled for the app.
+
+- Goal: "Football-crowd-GOAL.wav" by paulw2k, https://freesound.org/s/196461/, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+- Own goal: "To_Be_Booed_ses1.wav" by freesound, https://freesound.org/s/25271/, CC0
+- Whistle: "Referee whistle blow, gymnasium.wav" by SpliceSound, https://freesound.org/s/218318/, CC0
+- Shot on target: "Soccer stadium Oehh.wav", https://freesound.org/s/494362/, CC0
+- Corner: "Millerntor Stadium Crowd Reaction Mood Waves 01", Philipp Feit, Sound Of Sankt Pauli, https://freesound.org/s/829456/, CC0
+- Sub: "Crowd Applause 7", https://freesound.org/s/875909/, CC0

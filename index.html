@@ -271,7 +271,7 @@ details.card[open] summary{margin-bottom:8px}
 
 <script>
 'use strict';
-const APP_VERSION = '4 (1 Dec, sound fix)';
+const APP_VERSION = '5 (1 Dec, recorded sounds)';
 /* ================= basics ================= */
 const $ = s => document.querySelector(s);
 const h = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -449,7 +449,14 @@ function viewSettings() {
   $('#view').innerHTML = settingsForm() + `
     <div class="card"><div class="toggle" style="padding-top:0"><div><div class="b">Sounds</div><div class="small mute">Crowd and whistle when you log something</div></div><button class="sw ${soundOn() ? 'on' : ''}" data-act="soundToggle" aria-label="Sounds"></button></div>
       <div class="chips">${[['cheer', 'Goal'], ['boo', 'Own goal'], ['yellow', 'Yellow'], ['red', 'Red'], ['crowd', 'Corner'], ['applause', 'Sub'], ['ooh', 'On target'], ['ft', 'Full time']].map(([k, l]) => `<button class="chip" data-act="soundTry" data-k="${k}">${l}</button>`).join('')}</div>
-      <div class="tiny mute" id="sndInfo" style="margin-top:8px">Tap a sound to test it.</div></div>
+      <div class="tiny mute" id="sndInfo" style="margin-top:8px">Tap a sound to test it.</div>
+      <details style="margin-top:10px"><summary class="tiny b mute" style="cursor:pointer">Sound credits</summary><div class="tiny mute" style="margin-top:6px;line-height:1.6">
+        Goal: "Football-crowd-GOAL.wav" by paulw2k (freesound.org/s/196461), CC BY 4.0. Trimmed and levelled.<br>
+        Own goal: "To_Be_Booed_ses1.wav" by freesound (freesound.org/s/25271), CC0.<br>
+        Whistle: "Referee whistle blow, gymnasium" by SpliceSound (freesound.org/s/218318), CC0.<br>
+        Shot on target: "Soccer stadium Oehh" (freesound.org/s/494362), CC0.<br>
+        Corner: "Millerntor Stadium Crowd Reaction Mood Waves", Philipp Feit, Sound Of Sankt Pauli (freesound.org/s/829456), CC0.<br>
+        Sub: "Crowd Applause 7" (freesound.org/s/875909), CC0.</div></details></div>
     <div class="card small mute">The link and key are kept on this phone only. Anyone with both could read and change your sheet, so keep them private. If you ever need a new key, run bcResetKey in Apps Script and enter the new one here.</div>
     <button class="btn wide ghost" data-act="clearCache">Clear saved data on this phone</button>
     <div class="tiny mute" style="text-align:center;margin-top:14px">App version ${APP_VERSION}</div>`;
@@ -1336,7 +1343,7 @@ function drawTrophy(d) {
 
 
 /* ================= sounds (made in the browser, no files) ================= */
-const SND = { ctx: null, noise: new WeakMap() };
+const SND = { ctx: null };
 function soundOn() { return localStorage.getItem('bc_sound') !== 'off'; }
 function silentWav() {
   const n = 800, b = new Uint8Array(44 + n), v = new DataView(b.buffer), w = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
@@ -1349,6 +1356,7 @@ function audioCtx() {
   try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) {}
   if (!SND.ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; SND.ctx = new C(); }
   if (SND.ctx.state !== 'running') { try { SND.ctx.resume(); } catch (e) {} }
+  loadSounds(SND.ctx);
   return SND.ctx;
 }
 /* Older iPhones only release web audio after a real media element has played inside a tap. */
@@ -1366,124 +1374,38 @@ function unlockAudio() {
 }
 ['touchend', 'pointerdown', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { capture: true, passive: true }));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && SND.ctx && SND.ctx.state !== 'running') { try { SND.ctx.resume(); } catch (e) {} } });
-function sndMaster(ctx, out) {
-  const comp = ctx.createDynamicsCompressor();
-  comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 5; comp.attack.value = .004; comp.release.value = .3;
-  const g = ctx.createGain(); g.gain.value = .95;
-  comp.connect(g); g.connect(out);
-  return comp;
-}
-function sndNoise(ctx) {
-  let b = SND.noise.get(ctx);
-  if (b) return b;
-  const len = ctx.sampleRate * 3; b = ctx.createBuffer(1, len, ctx.sampleRate);
-  const d = b.getChannelData(0); let p = 0;
-  for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; p = .97 * p + .03 * w; d[i] = w * .5 + p * 3; }
-  SND.noise.set(ctx, b); return b;
-}
-/* A crowd of voices: many slightly different pitches shaped into a vowel, plus the roar of the stand. */
-function sndCrowd(ctx, out, t0, o) {
-  const bus = ctx.createGain(), end = t0 + o.dur;
-  bus.gain.setValueAtTime(0.0001, t0);
-  bus.gain.linearRampToValueAtTime(o.peak, t0 + o.attack);
-  bus.gain.setValueAtTime(o.peak, end - o.release);
-  bus.gain.exponentialRampToValueAtTime(0.0008, end);
-  const tone = ctx.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = o.lp || 3800; tone.connect(bus);
-  const src = ctx.createGain();
-  o.formants.forEach(([f, q, g]) => {
-    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q;
-    const gg = ctx.createGain(); gg.gain.value = g * 2.2;
-    src.connect(bp); bp.connect(gg); gg.connect(tone);
-  });
-  for (let i = 0; i < o.voices; i++) {
-    const osc = ctx.createOscillator(); osc.type = 'sawtooth';
-    const base = o.lo * Math.pow(o.hi / o.lo, Math.random());
-    const st = t0 + Math.random() * o.spread, vEnd = end - Math.random() * o.release * .6;
-    osc.frequency.setValueAtTime(base * o.glide[0], t0);
-    o.glide.forEach((m, k) => { if (k) osc.frequency.linearRampToValueAtTime(base * m * (1 + (Math.random() - .5) * .07), st + (vEnd - st) * k / (o.glide.length - 1)); });
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 4 + Math.random() * 3.5;
-    const lg = ctx.createGain(); lg.gain.value = base * (o.vib || .018); lfo.connect(lg); lg.connect(osc.frequency);
-    const vg = ctx.createGain(), lvl = (.6 + Math.random() * .8) / Math.sqrt(o.voices);
-    vg.gain.setValueAtTime(0, t0); vg.gain.setValueAtTime(0, st);
-    vg.gain.linearRampToValueAtTime(lvl, Math.min(vEnd - .05, st + o.attack * (.6 + Math.random() * .8)));
-    vg.gain.linearRampToValueAtTime(0, vEnd);
-    osc.connect(vg); vg.connect(src);
-    osc.start(t0); lfo.start(t0); osc.stop(end + .05); lfo.stop(end + .05);
-  }
-  if (o.noise) {
-    const n = ctx.createBufferSource(); n.buffer = sndNoise(ctx); n.loop = true;
-    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = o.noiseF || 900; f.Q.value = .55;
-    const ng = ctx.createGain(); ng.gain.value = o.noise;
-    n.connect(f); f.connect(ng); ng.connect(bus);
-    n.start(t0, Math.random() * 1.5); n.stop(end + .05);
-  }
-  bus.connect(out);
-}
-/* Applause: hundreds of short claps scattered in time. */
-function sndClaps(ctx, out, t0, dur, peak, density) {
-  const sr = ctx.sampleRate, len = Math.floor(sr * dur), b = ctx.createBuffer(1, len, sr), d = b.getChannelData(0);
-  const n = Math.floor(dur * (density || 160));
-  for (let c = 0; c < n; c++) {
-    const u = Math.random(), t = Math.pow(u, .7) * dur * .92;
-    const env = t < .25 ? t / .25 : Math.max(0, 1 - (t - .25) / (dur - .2));
-    if (Math.random() > env) continue;
-    const s = Math.floor(t * sr), L = Math.floor(sr * (.008 + Math.random() * .018)), amp = .3 + Math.random() * .7;
-    for (let i = 0; i < L && s + i < len; i++) d[s + i] += (Math.random() * 2 - 1) * amp * Math.exp(-i / (L * .25));
-  }
-  const src = ctx.createBufferSource(); src.buffer = b;
-  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = .5;
-  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 350;
-  const g = ctx.createGain(); g.gain.value = peak;
-  src.connect(bp); bp.connect(hp); hp.connect(g); g.connect(out);
-  src.start(t0);
-}
-/* Referee's pea whistle: a high tone with the pea's rattle. */
-function sndWhistle(ctx, out, t0, blasts) {
-  blasts.forEach(([s, len]) => {
-    const t = t0 + s, stop = t + len + .05;
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(.32, t + .025);
-    env.gain.setValueAtTime(.32, t + len - .06); env.gain.linearRampToValueAtTime(0, t + len);
-    const am = ctx.createGain(); am.gain.value = .7;
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 26 + Math.random() * 4;
-    const lfoF = ctx.createGain(); lfoF.gain.value = 190; lfo.connect(lfoF);
-    const lfoA = ctx.createGain(); lfoA.gain.value = .3; lfo.connect(lfoA); lfoA.connect(am.gain);
-    [1, 1.0065, 2.003].forEach((m, i) => {
-      const o = ctx.createOscillator(); o.type = 'sine';
-      o.frequency.setValueAtTime(2650 * m, t); o.frequency.linearRampToValueAtTime(2980 * m, t + .05);
-      lfoF.connect(o.frequency);
-      const og = ctx.createGain(); og.gain.value = i === 2 ? .12 : .5;
-      o.connect(og); og.connect(am); o.start(t); o.stop(stop);
-    });
-    const n = ctx.createBufferSource(); n.buffer = sndNoise(ctx); n.loop = true;
-    const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 3200; nf.Q.value = 1.4;
-    const ng = ctx.createGain(); ng.gain.value = .05;
-    n.connect(nf); nf.connect(ng); ng.connect(env);
-    am.connect(env); env.connect(out);
-    lfo.start(t); lfo.stop(stop); n.start(t, Math.random()); n.stop(stop);
-  });
-}
-const AH = [[760, 6, 1], [1220, 7, .7], [2600, 9, .3]], OO = [[310, 6, 1], [860, 8, .45], [2250, 10, .14]];
+/* Recorded sounds (Freesound, see Settings > Sound credits). */
+const SOUND_FILES = { goal: 'sounds/goal.mp3', owngoal: 'sounds/owngoal.mp3', whistle: 'sounds/whistle.mp3', ooh: 'sounds/ooh.mp3', corner: 'sounds/corner.mp3', sub: 'sounds/sub.mp3' };
+/* What each app sound plays: [file, start offsets in seconds]. Whistles repeat for the bigger moments. */
 const SOUNDS = {
-  cheer: (c, o, t) => { sndCrowd(c, o, t, { voices: 40, lo: 140, hi: 440, formants: AH, glide: [.82, 1.12, 1.2, 1.12, 1.02], dur: 2.8, attack: .22, release: 1.1, peak: .95, noise: .55, noiseF: 1300, spread: .2 }); sndClaps(c, o, t + .35, 2.4, .35, 220); },
-  boo: (c, o, t) => sndCrowd(c, o, t, { voices: 34, lo: 85, hi: 190, formants: OO, glide: [1, 1.03, .98, .9], dur: 2.5, attack: .45, release: .9, peak: .95, noise: .14, noiseF: 420, spread: .35, lp: 2400 }),
-  ooh: (c, o, t) => sndCrowd(c, o, t, { voices: 36, lo: 120, hi: 340, formants: OO, glide: [.88, 1.1, 1.2, 1.04, .8], dur: 1.9, attack: .35, release: .8, peak: .95, noise: .2, noiseF: 650, spread: .18, lp: 3000 }),
-  crowd: (c, o, t) => sndCrowd(c, o, t, { voices: 24, lo: 110, hi: 280, formants: AH, glide: [1, 1.04, 1.1, 1.13], dur: 2.3, attack: 1.1, release: .6, peak: .7, noise: .75, noiseF: 750, spread: .6, vib: .012 }),
-  applause: (c, o, t) => sndClaps(c, o, t, 2.2, 1.3, 190),
-  yellow: (c, o, t) => sndWhistle(c, o, t, [[0, .5]]),
-  red: (c, o, t) => sndWhistle(c, o, t, [[0, .22], [.34, 1.0]]),
-  ko: (c, o, t) => sndWhistle(c, o, t, [[0, .85]]),
-  sh: (c, o, t) => sndWhistle(c, o, t, [[0, .7]]),
-  ht: (c, o, t) => sndWhistle(c, o, t, [[0, .35], [.5, .9]]),
-  ft: (c, o, t) => sndWhistle(c, o, t, [[0, .35], [.5, .35], [1.0, 1.25]])
+  cheer: ['goal', [0]], boo: ['owngoal', [0]], ooh: ['ooh', [0]], crowd: ['corner', [0]], applause: ['sub', [0]],
+  yellow: ['whistle', [0]], red: ['whistle', [0, .5]], ko: ['whistle', [0]], sh: ['whistle', [0]],
+  ht: ['whistle', [0, .55]], ft: ['whistle', [0, .55, 1.1]]
 };
+SND.buf = {};
+function loadSounds(ctx) {
+  if (SND.loading) return SND.loading;
+  SND.loading = Promise.all(Object.entries(SOUND_FILES).map(([k, url]) =>
+    fetch(url).then(r => { if (!r.ok) throw new Error(url + ' ' + r.status); return r.arrayBuffer(); })
+      .then(ab => new Promise((res, rej) => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }))
+      .then(b => { SND.buf[k] = b; })
+      .catch(e => { SND.lastErr = 'Could not load ' + k + ': ' + (e && e.message || e); })
+  ));
+  return SND.loading;
+}
+function playBuffer(ctx, b, when) {
+  const src = ctx.createBufferSource(); src.buffer = b;
+  const g = ctx.createGain(); g.gain.value = .95;
+  src.connect(g); g.connect(ctx.destination); src.start(when);
+}
 function playSound(name) {
   if (!soundOn() || !SOUNDS[name]) return;
   try {
     const ctx = audioCtx(); if (!ctx) { SND.lastErr = 'This browser has no Web Audio'; return; }
-    const go = () => SOUNDS[name](ctx, sndMaster(ctx, ctx.destination), ctx.currentTime + .03);
-    if (ctx.state === 'running') go();
-    else ctx.resume().then(go).catch(e => { SND.lastErr = String(e && e.message || e); });
+    const [file, offsets] = SOUNDS[name];
+    const go = () => { const b = SND.buf[file]; if (!b) return; const t = ctx.currentTime + .02; offsets.forEach(o => playBuffer(ctx, b, t + o)); };
+    const ready = SND.buf[file] ? Promise.resolve() : loadSounds(ctx);
+    Promise.all([ready, ctx.state === 'running' ? null : ctx.resume()]).then(go).catch(e => { SND.lastErr = String(e && e.message || e); });
   } catch (e) { SND.lastErr = String(e && e.message || e); }
 }
 function audioReport() {
