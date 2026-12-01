@@ -67,7 +67,9 @@ var BC_WRITE = {
   cashout: bcCashout_,
   newBuilder: bcNewBuilder_,
   accaEvent: bcAccaEvent_,
-  accaStatus: bcAccaStatus_
+  accaStatus: bcAccaStatus_,
+  newAcca: bcNewAcca_,
+  accaSlip: bcAccaSlip_
 };
 
 function bcHandle_(p) {
@@ -293,11 +295,12 @@ function bcTeams_() {
 function bcAcca_(tab) {
   var sh = bcSheet_(tab);
   var v = sh.getRange('A1:U30').getDisplayValues();
+  var koRaw = sh.getRange('B5:B16').getValues(), dateRaw = sh.getRange('C19').getValue();
   var fixtures = [];
   for (var r = 5; r <= 16; r++) {
     var x = v[r - 1];
     if (!x[2] && !x[6]) continue;
-    fixtures.push({ row: r, ko: x[1], home: x[2], hg: x[3], ag: x[5], away: x[6], pH: x[7], pD: x[8], pA: x[9], modelPick: x[10], confidence: x[11], fair: x[12], pick: x[13], odds: x[14], value: x[15], status: x[16], result: x[17], homeScorers: x[18], awayScorers: x[19], settled: x[20] === 'TRUE' });
+    fixtures.push({ row: r, ko: x[1], koIso: bcIso_(koRaw[r - 5][0]), home: x[2], hg: x[3], ag: x[5], away: x[6], pH: x[7], pD: x[8], pA: x[9], modelPick: x[10], confidence: x[11], fair: x[12], pick: x[13], odds: x[14], value: x[15], status: x[16], result: x[17], homeScorers: x[18], awayScorers: x[19], settled: x[20] === 'TRUE' });
   }
   var teams = [];
   fixtures.forEach(function (f) { teams.push(f.home, f.away); });
@@ -306,6 +309,7 @@ function bcAcca_(tab) {
     banner: v[0][1],
     fixtures: fixtures,
     squads: bcSquads_(teams),
+    dateIso: bcIso_(dateRaw),
     money: { date: v[18][2], stake: v[19][2], odds: v[20][2], ret: v[21][2], model: v[22][2], implied: v[23][2], verdict: v[24][2], offer: v[25][2], review: v[25][8], cashed: v[26][2], didPay: v[27][2] },
     commentary: v[18][8],
     events: bcEventLog_(tab).slice(-12)
@@ -585,4 +589,93 @@ function bcAccaStatus_(p) {
   if (['Not started', 'Underway', 'Ended'].indexOf(p.status) < 0) throw new Error('Bad status');
   sh.getRange('Q' + row).setValue(p.status);
   return { status: p.status };
+}
+
+/* ---------- acca building ---------- */
+
+function bcNextTab_(prefix) {
+  var max = 0;
+  SpreadsheetApp.getActive().getSheets().forEach(function (s) {
+    var m = s.getName().match(new RegExp('^' + prefix + ' (\\d+)$'));
+    if (m) max = Math.max(max, Number(m[1]));
+  });
+  return prefix + ' ' + (max + 1);
+}
+
+function bcCheckFixtures_(rows) {
+  var teams = bcTeams_();
+  if (!rows.length) throw new Error('Add at least one fixture');
+  if (rows.length > 12) throw new Error('Twelve fixtures is the most the sheet takes');
+  rows.forEach(function (r, i) {
+    if (teams.indexOf(r.home) < 0 || teams.indexOf(r.away) < 0) throw new Error('Fixture ' + (i + 1) + ': pick both teams from the list');
+    if (r.home === r.away) throw new Error('Fixture ' + (i + 1) + ': pick two different teams');
+  });
+}
+
+/* Writes fixtures (and any picks and odds) into rows 5-16, clearing the rest. */
+function bcWriteFixtures_(sh, rows) {
+  var b = [], cg = [], no = [], q = [], st = [], u = [];
+  for (var i = 0; i < 12; i++) {
+    var r = rows[i];
+    if (r) {
+      b.push([r.ko ? new Date(r.ko) : '']);
+      cg.push([r.home, '', '', '', r.away]);
+      no.push([r.pick || '', r.odds ? String(r.odds) : '']);
+    } else {
+      b.push(['']); cg.push(['', '', '', '', '']); no.push(['', '']);
+    }
+    q.push(['Not started']); st.push(['', '']); u.push([false]);
+  }
+  sh.getRange('B5:B16').setValues(b);
+  // C (home) and G (away); D-F hold the score formulas and the 'v', so write C and G separately
+  sh.getRange('C5:C16').setValues(cg.map(function (x) { return [x[0]]; }));
+  sh.getRange('G5:G16').setValues(cg.map(function (x) { return [x[4]]; }));
+  sh.getRange('N5:O16').setNumberFormat('@').setValues(no);
+  sh.getRange('Q5:Q16').setValues(q);
+  sh.getRange('S5:T16').setValues(st);
+  sh.getRange('U5:U16').setValues(u);
+}
+
+function bcNewAcca_(p) {
+  var ss = SpreadsheetApp.getActive();
+  var tpl = ss.getSheetByName('Acca template');
+  if (!tpl) throw new Error('No Acca template tab');
+  var rows = (p.fixtures || []).filter(function (r) { return r && r.home; });
+  bcCheckFixtures_(rows);
+  rows.sort(function (a, b) { return String(a.ko || '').localeCompare(String(b.ko || '')); });
+  var name = bcNextTab_('Acca');
+  var sh = tpl.copyTo(ss).setName(name);
+  ss.setActiveSheet(sh);
+  ss.moveActiveSheet(1);
+  bcWriteFixtures_(sh, rows);
+  var d = p.date ? new Date(p.date) : (rows[0].ko ? new Date(rows[0].ko) : new Date());
+  d.setHours(0, 0, 0, 0);
+  sh.getRange('C19').setValue(d);
+  sh.getRange('C20').clearContent();
+  sh.getRange('C21').setNumberFormat('@').clearContent();
+  sh.getRange('C26:C27').clearContent();
+  return { tab: name };
+}
+
+/* Saves picks, odds, stake and acca odds. With rewrite, also replaces the fixtures (before kick-off only). */
+function bcAccaSlip_(p) {
+  var sh = bcSheet_(p.tab);
+  if (p.rewrite) {
+    var started = sh.getRange('Q5:Q16').getDisplayValues().some(function (r) { return r[0] && r[0] !== 'Not started'; });
+    if (started) throw new Error('Games have kicked off, so the fixtures are locked. You can still change the stake and odds.');
+    var rows = (p.rows || []).filter(function (r) { return r && r.home; });
+    bcCheckFixtures_(rows);
+    rows.sort(function (a, b) { return String(a.ko || '').localeCompare(String(b.ko || '')); });
+    bcWriteFixtures_(sh, rows);
+  } else if (p.picks) {
+    p.picks.forEach(function (x) {
+      var row = Number(x.row);
+      if (row < 5 || row > 16) return;
+      if (['', 'Home', 'Draw', 'Away'].indexOf(x.pick || '') < 0) throw new Error('Bad pick');
+      sh.getRange('N' + row + ':O' + row).setNumberFormat('@').setValues([[x.pick || '', x.odds ? String(x.odds) : '']]);
+    });
+  }
+  if (p.stake !== undefined) sh.getRange('C20').setValue(p.stake === '' ? '' : Number(p.stake));
+  if (p.odds !== undefined) { var o = sh.getRange('C21'); o.setNumberFormat('@'); o.setValue(String(p.odds || '')); }
+  return { saved: true };
 }

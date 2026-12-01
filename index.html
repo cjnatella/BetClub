@@ -310,6 +310,7 @@ html.nosplash #splash{display:none}
 @keyframes spZoom{to{transform:scale(9);opacity:0}}
 @media (prefers-reduced-motion:reduce){.fx *,.fx,#splash *{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}}
 /* ---------- everyday screens ---------- */
+.hda{display:flex;height:8px;border-radius:999px;overflow:hidden;gap:2px}.hda i{display:block;height:100%}
 .sec{font-family:var(--display);font-size:21px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--ink);margin:22px 4px 8px}
 .sec:first-child{margin-top:4px}
 .tile .k{text-transform:none;letter-spacing:0;font-size:12px;font-weight:600}
@@ -396,7 +397,7 @@ html.nosplash #splash{display:none}
 
 <script>
 'use strict';
-const APP_VERSION = '7 (1 Dec, steadier sound)';
+const APP_VERSION = '8 (1 Dec, build accas)';
 /* ================= basics ================= */
 const $ = s => document.querySelector(s);
 const h = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -494,11 +495,11 @@ async function render() {
   clearTimers(); closeSheet();
   const r = parseHash();
   R.route = r.name; R.args = r.args;
-  const tabOf = { home: 'home', m: 'home', a: 'home', build: 'build', b: 'build', lineup: 'build', tracker: 'tracker', trophy: 'trophy', settings: '' };
+  const tabOf = { home: 'home', m: 'home', a: 'home', build: 'build', b: 'build', ab: 'build', lineup: 'build', tracker: 'tracker', trophy: 'trophy', settings: '' };
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tabOf[r.name]));
   window.scrollTo(0, 0);
   if (!store.url && !window.BC_MOCK && r.name !== 'settings') { return viewSetup(); }
-  const views = { home: viewHome, m: viewMatch, a: viewAcca, build: viewBuild, b: viewBuilder, lineup: viewLineup, tracker: viewTracker, trophy: viewTrophy, settings: viewSettings };
+  const views = { home: viewHome, m: viewMatch, a: viewAcca, build: viewBuild, b: viewBuilder, ab: viewAccaBuild, lineup: viewLineup, tracker: viewTracker, trophy: viewTrophy, settings: viewSettings };
   (views[r.name] || viewHome)(...r.args);
 }
 window.addEventListener('hashchange', render);
@@ -990,6 +991,7 @@ function drawAcca(d) {
      <div><div class="tiny b mute">RETURNS</div><div class="b pos">${h(m.ret || '-')}</div></div></div>
      <div class="small" style="margin-top:10px"><span class="mute">Model</span> <b>${h(m.model)}</b> <span class="mute">v bookie</span> <b>${h(m.implied)}</b></div>
      ${m.verdict ? `<div class="small mute">${h(m.verdict)}</div>` : ''}</div>`;
+  html += `<a class="btn ghost wide sm" href="#ab/${encodeURIComponent(d.tab)}" style="margin-bottom:4px">Edit picks, odds and stake</a>`;
   html += '<div class="sec">Fixtures</div>';
   html += d.fixtures.map(f => {
     const live = f.status === 'Underway';
@@ -1083,13 +1085,12 @@ function viewBuild() {
     const known = {}; d.bets.forEach(b => known[b.tab] = b);
     const open = d.builders.filter(n => !known[n] || !/^(won|lost|void)/i.test(known[n].outcome)).sort((a, b) => num(b) - num(a));
     const accas = d.accas.filter(n => !known[n] || !/^(won|lost|void)/i.test(known[n].outcome));
-    let html = `<button class="btn wide" data-act="newBuilder" style="margin-bottom:14px">New bet builder</button>`;
+    let html = `<div class="grid2" style="margin-bottom:14px"><button class="btn" data-act="newBuilder">New bet builder</button><button class="btn" data-act="newAcca">New acca</button></div>`;
     html += '<div class="sec">Open builders</div><div class="card flat list">' + (open.map(n => {
       const b = known[n];
       return `<a class="item" href="#b/${encodeURIComponent(n)}"><div class="grow"><div class="b">${h(n)}</div><div class="small mute">${b ? h(b.date) + ' · ' + h(b.legs) + ' legs · ' + h(b.odds) : 'No bet yet'}</div></div>${b ? statusPill(b.outcome) : '<span class="pill">Draft</span>'}</a>`;
     }).join('') || '<div class="item mute">None open</div>') + '</div>';
-    if (accas.length) html += '<div class="sec">Open accas</div><div class="card flat list">' + accas.map(n => `<a class="item" href="#a/${encodeURIComponent(n)}"><div class="grow b">${h(n)}</div>${known[n] ? statusPill(known[n].outcome) : ''}</a>`).join('') + '</div>';
-    html += '<div class="small mute" style="margin:10px 4px">New accas are still set up in the sheet with the Acca menu. Once made, they show here to follow live.</div>';
+    if (accas.length) html += '<div class="sec">Open accas</div><div class="card flat list">' + accas.sort((a, b) => num(b) - num(a)).map(n => { const b = known[n]; return `<a class="item" href="#ab/${encodeURIComponent(n)}"><div class="grow"><div class="b">${h(n)}</div><div class="small mute">${b ? h(b.date) + ' · ' + h(b.legs) + ' picks · ' + h(b.odds) : 'No picks yet'}</div></div>${b ? statusPill(b.outcome) : '<span class="pill">Draft</span>'}</a>`; }).join('') + '</div>';
     $('#view').innerHTML = html;
   };
   load('home', 'home', {}, draw);
@@ -1331,6 +1332,167 @@ A.luSave = el => busy(el, async () => {
   await api('lineup', { tab: LU.tab, home: LU.sel.home, away: LU.sel.away });
   LU.dirty = false; LU.sel = null; toast('Lineups saved');
   await load('b:' + LU.tab, 'builder', { tab: LU.tab }, drawLineup, { quiet: true, noCache: true });
+});
+
+/* ================= acca building ================= */
+const NA = { rows: [] };
+function koLocal(iso, dateIso) {
+  if (!iso) return '';
+  let d = new Date(iso);
+  if (d.getFullYear() < 2000 && dateIso) { const day = new Date(dateIso); day.setHours(d.getHours(), d.getMinutes(), 0, 0); d = day; }
+  return d;
+}
+function hhmm(d) { return d ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : ''; }
+function isoDay(d) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+async function teamsList() {
+  let t = (cache.get('teams') || {}).v;
+  if (!t) { t = await api('teams'); cache.set('teams', t); }
+  return t;
+}
+A.newAcca = async () => {
+  openSheet('<h2>New acca</h2><div class="skel"></div><div class="skel"></div>');
+  try { NA.teams = await teamsList(); } catch (e) { return openSheet('<div class="err">' + h(e.message) + '</div>'); }
+  const d = new Date(); if (d.getDay() !== 6) d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7));
+  NA.date = isoDay(d); NA.rows = [{ home: '', away: '', time: '15:00' }, { home: '', away: '', time: '15:00' }];
+  naRender();
+};
+function naRender() {
+  const opts = sel => '<option value="">Choose</option>' + NA.teams.map(t => `<option ${t === sel ? 'selected' : ''}>${h(t)}</option>`).join('');
+  openSheet(`<h2>New acca</h2>
+    <label class="f" for="naDate">Date</label><input class="in" id="naDate" type="date" value="${h(NA.date)}" data-act-input="na">
+    <div class="sec" style="margin:16px 0 6px">Fixtures</div>
+    ${NA.rows.map((r, i) => `<div class="card" style="padding:10px 12px;margin-bottom:8px">
+      <div class="row between"><span class="small b">Game ${i + 1}</span>${NA.rows.length > 1 ? `<button class="btn ghost sm" data-act="naDel" data-i="${i}" aria-label="Remove game">&times;</button>` : ''}</div>
+      <div class="grid2" style="margin-top:6px"><select class="in" data-na="home" data-i="${i}" aria-label="Home team">${opts(r.home)}</select><select class="in" data-na="away" data-i="${i}" aria-label="Away team">${opts(r.away)}</select></div>
+      <div class="row" style="margin-top:8px"><span class="small mute">Kick-off</span><input class="in" style="width:140px" type="time" data-na="time" data-i="${i}" value="${h(r.time)}"></div>
+    </div>`).join('')}
+    ${NA.rows.length < 12 ? '<button class="btn ghost wide sm" data-act="naAdd">+ Add a game</button>' : ''}
+    <div style="height:12px"></div><button class="btn wide" data-act="naGo">Create acca</button>
+    <div class="small mute" style="margin-top:10px">This copies the Acca template in the sheet. The model rates each game straight away, then you choose your picks.</div>`);
+}
+document.addEventListener('change', e => {
+  const k = e.target.dataset.na; if (!k) return;
+  NA.rows[Number(e.target.dataset.i)][k] = e.target.value;
+});
+document.addEventListener('input', e => { if (e.target.dataset.actInput === 'na') NA.date = e.target.value; if (e.target.dataset.na === 'time') NA.rows[Number(e.target.dataset.i)].time = e.target.value; });
+A.naAdd = () => { const last = NA.rows[NA.rows.length - 1]; NA.rows.push({ home: '', away: '', time: last ? last.time : '15:00' }); naRender(); setTimeout(() => { const s = $('#sheet'); s.scrollTop = s.scrollHeight; }, 50); };
+A.naDel = el => { NA.rows.splice(Number(el.dataset.i), 1); naRender(); };
+A.naGo = el => busy(el, async () => {
+  const rows = NA.rows.filter(r => r.home || r.away);
+  if (!rows.length) throw new Error('Add at least one game');
+  rows.forEach((r, i) => { if (!r.home || !r.away) throw new Error('Game ' + (i + 1) + ': choose both teams'); if (r.home === r.away) throw new Error('Game ' + (i + 1) + ': choose two different teams'); });
+  const fixtures = rows.map(r => ({ home: r.home, away: r.away, ko: new Date(NA.date + 'T' + (r.time || '15:00')).toISOString() }));
+  const res = await api('newAcca', { date: new Date(NA.date + 'T12:00').toISOString(), fixtures });
+  closeSheet(); toast(res.tab + ' created');
+  localStorage.removeItem('bc_c_home');
+  go('#ab/' + encodeURIComponent(res.tab));
+});
+
+const AB = {};
+function viewAccaBuild(tab) {
+  AB.tab = tab; AB.draft = null; AB.dirty = false;
+  R.routeKey = 'a:' + tab;
+  setTitle(tab, true);
+  load(R.routeKey, 'acca', { tab }, d => { if (!AB.dirty) AB.draft = null; drawAccaBuild(d); });
+}
+function abDraftFrom(d) {
+  return {
+    rows: d.fixtures.map(f => { const k = koLocal(f.koIso, d.dateIso); return { row: f.row, home: f.home, away: f.away, ko: k ? k.toISOString() : '', time: hhmm(k) || f.ko, pick: f.pick, odds: f.odds, pH: pct(f.pH), pD: pct(f.pD), pA: pct(f.pA), modelPick: f.modelPick, confidence: f.confidence, fair: f.fair, status: f.status }; }),
+    stake: String(d.money.stake || '').replace(/[£,]/g, ''), odds: d.money.odds || '', fixturesChanged: false
+  };
+}
+function pickProb(r) { return r.pick === 'Home' ? r.pH : r.pick === 'Draw' ? r.pD : r.pick === 'Away' ? r.pA : null; }
+function valueLine(p, odds) {
+  const f = fracToNum(odds);
+  if (p === null || p === undefined) return '';
+  if (f === null) return Math.round(p) + '% chance on the model';
+  const e = (p / 100) * (f + 1) - 1;
+  return e > .05 ? '<span class="pos b">Value +' + Math.round(e * 100) + '%</span>' : e > -.05 ? '<span class="b">Fair price</span>' : '<span class="neg b">Short ' + Math.round(e * 100) + '%</span>';
+}
+function fmtFrac(x) { if (!isFinite(x) || x <= 0) return ''; if (Math.abs(x - 1) < .005) return 'evens'; return (Math.round(x * 100) / 100).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1') + '/1'; }
+function drawAccaBuild(d) {
+  AB.d = d;
+  if (!AB.draft) AB.draft = abDraftFrom(d);
+  const dr = AB.draft;
+  const started = dr.rows.some(r => r.status && r.status !== 'Not started');
+  let html = `<div class="card"><div class="row between"><div><div class="b" style="font-size:17px">${h(d.tab)}</div><div class="small mute">${h(d.money.date || '')} · ${dr.rows.length} games</div></div><a class="btn ghost sm" href="#a/${encodeURIComponent(d.tab)}">Live screen</a></div></div>`;
+  html += `<div class="sec">Your picks${AB.dirty ? ' · not saved' : ''}</div>`;
+  html += dr.rows.map((r, i) => {
+    const rated = r.pH !== null && r.pH !== undefined && !dr.fixturesChanged;
+    const seg = ['Home', 'Draw', 'Away'].map(k => `<button class="${r.pick === k ? 'on' : ''}" data-act="abPick" data-i="${i}" data-v="${k}">${h(k === 'Home' ? shortTeam(r.home) : k === 'Away' ? shortTeam(r.away) : 'Draw')}${rated && r.modelPick === (k === 'Home' ? r.home : k === 'Away' ? r.away : 'Draw') ? ' <span class="dot" style="background:var(--green)"></span>' : ''}</button>`).join('');
+    return `<div class="card">
+      <div class="row between"><span class="small mute">${h(r.time || '')}</span>${!started ? `<button class="btn ghost sm" data-act="abDel" data-i="${i}" aria-label="Remove game">&times;</button>` : ''}</div>
+      <div class="row" style="gap:8px;margin:2px 0 8px"><i style="width:4px;height:18px;border-radius:2px;${teamSwatch(r.home)}"></i><span class="b grow">${h(r.home)} v ${h(r.away)}</span><i style="width:4px;height:18px;border-radius:2px;${teamSwatch(r.away)}"></i></div>
+      ${rated ? `<div class="hda"><i style="width:${r.pH}%;${teamSwatch(r.home)}"></i><i style="width:${r.pD}%;background:var(--line)"></i><i style="width:${r.pA}%;${teamSwatch(r.away)}"></i></div>
+        <div class="row between tiny mute" style="margin:4px 0 8px"><span>Home ${Math.round(r.pH)}%</span><span>Draw ${Math.round(r.pD)}%</span><span>Away ${Math.round(r.pA)}%</span></div>
+        <div class="small" style="margin-bottom:10px">Model: <b>${h(r.modelPick)}</b> (${h(r.confidence)}), fair odds ${h(r.fair)}</div>` : '<div class="small mute" style="margin-bottom:10px">The model rates this game once you save.</div>'}
+      <div class="seg" style="margin-bottom:8px">${seg}</div>
+      ${r.pick ? `<div class="row"><input class="in" style="width:120px" placeholder="Odds, e.g. 6/4" autocomplete="off" value="${h(r.odds || '')}" data-ab="odds" data-i="${i}"><span class="small" data-vl="${i}">${rated ? valueLine(pickProb(r), r.odds) : ''}</span></div>` : ''}
+    </div>`;
+  }).join('');
+  if (!started && dr.rows.length < 12) html += `<button class="btn ghost wide sm" data-act="abAdd" style="margin-bottom:12px">+ Add a game</button>`;
+  html += `<div class="sec">Stake and odds</div><div class="card">
+    <div class="grid2"><div><label class="f" for="abStake">Stake (£)</label><input class="in" id="abStake" type="number" inputmode="decimal" step="0.01" value="${h(dr.stake)}" data-ab="stake"></div>
+    <div><label class="f" for="abOdds">Acca odds (fractional)</label><input class="in" id="abOdds" autocomplete="off" placeholder="e.g. 24/1" value="${h(dr.odds)}" data-ab="accaOdds"></div></div>
+    <div id="abCalc">${abCalcHtml()}</div>
+    <div style="height:12px"></div><button class="btn wide ${AB.dirty ? 'green' : 'ghost'}" data-act="abSave">${AB.dirty ? 'Save to sheet' : 'Saved'}</button>
+  </div>`;
+  $('#view').innerHTML = html;
+}
+function abCalcHtml() {
+  const dr = AB.draft;
+  const picked = dr.rows.filter(r => r.pick);
+  const allOdds = picked.length && picked.every(r => fracToNum(r.odds) !== null);
+  const combined = allOdds ? picked.reduce((a, r) => a * (fracToNum(r.odds) + 1), 1) - 1 : null;
+  const rated = !dr.fixturesChanged && picked.length && picked.every(r => pickProb(r) !== null);
+  const model = rated ? picked.reduce((a, r) => a * pickProb(r) / 100, 1) : null;
+  const f = fracToNum(dr.odds), implied = f !== null ? 1 / (f + 1) : null;
+  return (combined !== null ? `<div class="row between small" style="margin-top:10px"><span>Your picks multiply to <b>${h(fmtFrac(combined))}</b></span>${dr.odds !== fmtFrac(combined) ? `<button class="btn ghost sm" data-act="abUseOdds" data-v="${h(fmtFrac(combined))}">Use this</button>` : ''}</div>` : '')
+    + (model !== null ? `<div class="small" style="margin-top:10px">Model chance <b>${(model * 100).toFixed(1)}%</b>${implied !== null ? ` against the <b>${(implied * 100).toFixed(1)}%</b> the odds need. ` + (model > implied * 1.05 ? '<span class="pos b">Good price.</span>' : model >= implied * .9 ? '<span class="b">About fair.</span>' : '<span class="neg b">Short price.</span>') : ''}</div>` : '')
+    + (dr.stake && f !== null ? `<div class="small mute" style="margin-top:6px">Returns £${(Number(dr.stake) * (f + 1)).toFixed(2)}</div>` : '');
+}
+function abDirty() { AB.dirty = true; const b = document.querySelector('[data-act="abSave"]'); if (b) { b.classList.remove('ghost'); b.classList.add('green'); b.textContent = 'Save to sheet'; } }
+A.abPick = el => { const r = AB.draft.rows[Number(el.dataset.i)]; r.pick = r.pick === el.dataset.v ? '' : el.dataset.v; abDirty(); drawAccaBuild(AB.d); };
+A.abDel = el => { AB.draft.rows.splice(Number(el.dataset.i), 1); AB.draft.fixturesChanged = true; abDirty(); drawAccaBuild(AB.d); };
+A.abUseOdds = el => { AB.draft.odds = el.dataset.v; const o = $('#abOdds'); if (o) o.value = el.dataset.v; abDirty(); $('#abCalc').innerHTML = abCalcHtml(); };
+A.abAdd = async () => {
+  try { NA.teams = await teamsList(); } catch (e) { return toast(e.message); }
+  const opts = '<option value="">Choose</option>' + NA.teams.map(t => `<option>${h(t)}</option>`).join('');
+  const last = AB.draft.rows[AB.draft.rows.length - 1];
+  openSheet(`<h2>Add a game</h2><div class="grid2"><select class="in" id="abH" aria-label="Home team">${opts}</select><select class="in" id="abA" aria-label="Away team">${opts}</select></div>
+    <div class="row" style="margin-top:10px"><span class="small mute">Kick-off</span><input class="in" style="width:120px" type="time" id="abT" value="${h(last ? last.time : '15:00')}"></div>
+    <div style="height:14px"></div><button class="btn wide" data-act="abAddGo">Add</button>`);
+};
+A.abAddGo = () => {
+  const home = $('#abH').value, away = $('#abA').value, t = $('#abT').value || '15:00';
+  if (!home || !away) return toast('Choose both teams');
+  if (home === away) return toast('Choose two different teams');
+  const day = AB.d.dateIso ? new Date(AB.d.dateIso) : new Date();
+  const [hh, mm] = t.split(':').map(Number); day.setHours(hh, mm, 0, 0);
+  AB.draft.rows.push({ home, away, time: t, ko: day.toISOString(), pick: '', odds: '' });
+  AB.draft.fixturesChanged = true; abDirty(); closeSheet(); drawAccaBuild(AB.d);
+};
+document.addEventListener('input', e => {
+  const k = e.target.dataset.ab; if (!k || !AB.draft) return;
+  if (k === 'odds') { const i = Number(e.target.dataset.i), r = AB.draft.rows[i]; r.odds = e.target.value; const vl = document.querySelector(`[data-vl="${i}"]`); if (vl && !AB.draft.fixturesChanged) vl.innerHTML = valueLine(pickProb(r), r.odds); }
+  if (k === 'stake') AB.draft.stake = e.target.value;
+  if (k === 'accaOdds') AB.draft.odds = e.target.value;
+  abDirty();
+  const c = $('#abCalc'); if (c) c.innerHTML = abCalcHtml();
+});
+A.abSave = el => busy(el, async () => {
+  if (!AB.dirty) return;
+  const dr = AB.draft;
+  for (const r of dr.rows) if (r.pick && r.odds && !validFrac(r.odds)) throw new Error('Odds for ' + r.home + ' v ' + r.away + ' need to be fractional, like 6/4 or evens');
+  if (dr.odds && !validFrac(dr.odds)) throw new Error('Acca odds need to be fractional, like 24/1');
+  if (dr.stake !== '' && !(Number(dr.stake) >= 0)) throw new Error('Check the stake');
+  const p = { tab: AB.tab, stake: dr.stake, odds: dr.odds.trim() };
+  if (dr.fixturesChanged) { p.rewrite = true; p.rows = dr.rows.map(r => ({ home: r.home, away: r.away, ko: r.ko, pick: r.pick, odds: (r.odds || '').trim() })); }
+  else p.picks = dr.rows.map(r => ({ row: r.row, pick: r.pick || '', odds: (r.odds || '').trim() }));
+  await api('accaSlip', p);
+  AB.dirty = false; AB.draft = null;
+  toast('Saved. The sheet is pricing your acca.');
+  await load('a:' + AB.tab, 'acca', { tab: AB.tab }, drawAccaBuild, { quiet: true, noCache: true });
 });
 
 /* ================= tracker ================= */
@@ -1611,6 +1773,7 @@ const TEAM = {
 };
 function teamColour(n) { return (TEAM[n] || ['#3DDC84'])[0]; }
 function teamCode(n) { return (TEAM[n] || [0, String(n || '').replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase()])[1]; }
+function teamSwatch(n) { const c = teamColour(n); return `background:${c}` + (inkOn(c) === '#0B1120' ? ';box-shadow:inset 0 0 0 1px rgba(100,110,130,.45)' : ''); }
 function inkOn(hex) { const c = hex.replace('#', ''); const r = parseInt(c.substr(0, 2), 16), g = parseInt(c.substr(2, 2), 16), b = parseInt(c.substr(4, 2), 16); return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#0B1120' : '#FFFFFF'; }
 
 const FX = { t: null, done: null, failed: false, n: 0, stops: [], queue: [], busy: false };
