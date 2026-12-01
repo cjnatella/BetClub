@@ -271,6 +271,7 @@ details.card[open] summary{margin-bottom:8px}
 
 <script>
 'use strict';
+const APP_VERSION = '4 (1 Dec, sound fix)';
 /* ================= basics ================= */
 const $ = s => document.querySelector(s);
 const h = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -448,9 +449,10 @@ function viewSettings() {
   $('#view').innerHTML = settingsForm() + `
     <div class="card"><div class="toggle" style="padding-top:0"><div><div class="b">Sounds</div><div class="small mute">Crowd and whistle when you log something</div></div><button class="sw ${soundOn() ? 'on' : ''}" data-act="soundToggle" aria-label="Sounds"></button></div>
       <div class="chips">${[['cheer', 'Goal'], ['boo', 'Own goal'], ['yellow', 'Yellow'], ['red', 'Red'], ['crowd', 'Corner'], ['applause', 'Sub'], ['ooh', 'On target'], ['ft', 'Full time']].map(([k, l]) => `<button class="chip" data-act="soundTry" data-k="${k}">${l}</button>`).join('')}</div>
-      <div class="tiny mute" style="margin-top:8px">On iPhone, sounds follow the silent switch.</div></div>
+      <div class="tiny mute" id="sndInfo" style="margin-top:8px">Tap a sound to test it.</div></div>
     <div class="card small mute">The link and key are kept on this phone only. Anyone with both could read and change your sheet, so keep them private. If you ever need a new key, run bcResetKey in Apps Script and enter the new one here.</div>
-    <button class="btn wide ghost" data-act="clearCache">Clear saved data on this phone</button>`;
+    <button class="btn wide ghost" data-act="clearCache">Clear saved data on this phone</button>
+    <div class="tiny mute" style="text-align:center;margin-top:14px">App version ${APP_VERSION}</div>`;
 }
 A.saveSettings = el => busy(el, async () => {
   const url = $('#sUrl').value.trim(), key = $('#sKey').value.trim();
@@ -462,7 +464,11 @@ A.saveSettings = el => busy(el, async () => {
   setTimeout(() => go('#home'), 700);
 });
 A.soundToggle = el => { const on = !soundOn(); localStorage.setItem('bc_sound', on ? 'on' : 'off'); el.classList.toggle('on', on); if (on) playSound('yellow'); };
-A.soundTry = el => { if (!soundOn()) return toast('Sounds are off'); playSound(el.dataset.k); };
+A.soundTry = el => {
+  if (!soundOn()) return toast('Sounds are off');
+  playSound(el.dataset.k);
+  setTimeout(() => { const i = $('#sndInfo'); if (i) i.textContent = audioReport(); }, 400);
+};
 A.clearCache = () => {
   Object.keys(localStorage).filter(k => k.startsWith('bc_c_')).forEach(k => localStorage.removeItem(k));
   toast('Saved data cleared');
@@ -1332,11 +1338,34 @@ function drawTrophy(d) {
 /* ================= sounds (made in the browser, no files) ================= */
 const SND = { ctx: null, noise: new WeakMap() };
 function soundOn() { return localStorage.getItem('bc_sound') !== 'off'; }
+function silentWav() {
+  const n = 800, b = new Uint8Array(44 + n), v = new DataView(b.buffer), w = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true); b.fill(128, 44);
+  let s = ''; b.forEach(x => s += String.fromCharCode(x)); return 'data:audio/wav;base64,' + btoa(s);
+}
 function audioCtx() {
+  // iPhone: ask for the 'playback' audio session so sounds play even with the side switch on silent.
+  try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) {}
   if (!SND.ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; SND.ctx = new C(); }
-  if (SND.ctx.state === 'suspended') SND.ctx.resume();
+  if (SND.ctx.state !== 'running') { try { SND.ctx.resume(); } catch (e) {} }
   return SND.ctx;
 }
+/* Older iPhones only release web audio after a real media element has played inside a tap. */
+function unlockAudio() {
+  if (!soundOn()) return;
+  const ctx = audioCtx();
+  if (!SND.el) {
+    try { SND.el = new Audio(silentWav()); SND.el.setAttribute('playsinline', ''); SND.el.setAttribute('x-webkit-airplay', 'deny'); SND.el.preload = 'auto'; } catch (e) {}
+  }
+  if (SND.el && !SND.unlocked) { const pr = SND.el.play(); if (pr && pr.then) pr.then(() => { SND.unlocked = true; }).catch(() => {}); }
+  if (ctx && ctx.state === 'running' && !SND.primed) {
+    // a tiny silent buffer started inside a tap wakes the audio engine on iOS
+    try { const b = ctx.createBuffer(1, 1, 22050), src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); src.start(0); SND.primed = true; } catch (e) {}
+  }
+}
+['touchend', 'pointerdown', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { capture: true, passive: true }));
+document.addEventListener('visibilitychange', () => { if (!document.hidden && SND.ctx && SND.ctx.state !== 'running') { try { SND.ctx.resume(); } catch (e) {} } });
 function sndMaster(ctx, out) {
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 5; comp.attack.value = .004; comp.release.value = .3;
@@ -1450,7 +1479,17 @@ const SOUNDS = {
 };
 function playSound(name) {
   if (!soundOn() || !SOUNDS[name]) return;
-  try { const ctx = audioCtx(); if (!ctx) return; SOUNDS[name](ctx, sndMaster(ctx, ctx.destination), ctx.currentTime + .02); } catch (e) {}
+  try {
+    const ctx = audioCtx(); if (!ctx) { SND.lastErr = 'This browser has no Web Audio'; return; }
+    const go = () => SOUNDS[name](ctx, sndMaster(ctx, ctx.destination), ctx.currentTime + .03);
+    if (ctx.state === 'running') go();
+    else ctx.resume().then(go).catch(e => { SND.lastErr = String(e && e.message || e); });
+  } catch (e) { SND.lastErr = String(e && e.message || e); }
+}
+function audioReport() {
+  const c = SND.ctx;
+  const sess = navigator.audioSession ? navigator.audioSession.type : 'not supported';
+  return 'Audio engine: ' + (c ? c.state : 'not started') + ' · session: ' + sess + (SND.lastErr ? ' · error: ' + SND.lastErr : '');
 }
 
 /* ================= event animations ================= */
