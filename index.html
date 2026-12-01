@@ -446,6 +446,9 @@ function viewSettings() {
   R.routeKey = 'settings';
   setTitle('Settings', true); setSync(0);
   $('#view').innerHTML = settingsForm() + `
+    <div class="card"><div class="toggle" style="padding-top:0"><div><div class="b">Sounds</div><div class="small mute">Crowd and whistle when you log something</div></div><button class="sw ${soundOn() ? 'on' : ''}" data-act="soundToggle" aria-label="Sounds"></button></div>
+      <div class="chips">${[['cheer', 'Goal'], ['boo', 'Own goal'], ['yellow', 'Yellow'], ['red', 'Red'], ['crowd', 'Corner'], ['applause', 'Sub'], ['ooh', 'On target'], ['ft', 'Full time']].map(([k, l]) => `<button class="chip" data-act="soundTry" data-k="${k}">${l}</button>`).join('')}</div>
+      <div class="tiny mute" style="margin-top:8px">On iPhone, sounds follow the silent switch.</div></div>
     <div class="card small mute">The link and key are kept on this phone only. Anyone with both could read and change your sheet, so keep them private. If you ever need a new key, run bcResetKey in Apps Script and enter the new one here.</div>
     <button class="btn wide ghost" data-act="clearCache">Clear saved data on this phone</button>`;
 }
@@ -458,6 +461,8 @@ A.saveSettings = el => busy(el, async () => {
   $('#sMsg').innerHTML = '<span class="pill g">Connected to ' + h(d.sheet) + '</span>';
   setTimeout(() => go('#home'), 700);
 });
+A.soundToggle = el => { const on = !soundOn(); localStorage.setItem('bc_sound', on ? 'on' : 'off'); el.classList.toggle('on', on); if (on) playSound('yellow'); };
+A.soundTry = el => { if (!soundOn()) return toast('Sounds are off'); playSound(el.dataset.k); };
 A.clearCache = () => {
   Object.keys(localStorage).filter(k => k.startsWith('bc_c_')).forEach(k => localStorage.removeItem(k));
   toast('Saved data cleared');
@@ -901,7 +906,7 @@ async function saveAccaGoal(p, f, animate) {
     const team = p.side === 'h' ? f.home : f.away;
     const backed = f.pick === 'Home' ? f.home : f.pick === 'Away' ? f.away : 'Draw';
     const good = backed === team ? 'Good for your pick: ' + team : backed === 'Draw' ? (hg === ag ? 'Level again: good for your draw' : 'Your draw pick: ' + shortTeam(f.home) + ' ' + hg + ' - ' + ag + ' ' + shortTeam(f.away)) : 'Against your pick: ' + backed;
-    shown = playFx({ stage: fxStage('goal'), cls: 'shake', word: 'GOAL', sub: (p.scorer || team) + (p.minute ? ' ' + p.minute : ''), sub2: shortTeam(f.home) + ' ' + hg + ' - ' + ag + ' ' + shortTeam(f.away), tag: good, buzz: [70, 50, 140], dur: 2600 });
+    shown = playFx({ stage: fxStage('goal'), cls: 'shake', word: 'GOAL', sub: (p.scorer || team) + (p.minute ? ' ' + p.minute : ''), sub2: shortTeam(f.home) + ' ' + hg + ' - ' + ag + ' ' + shortTeam(f.away), tag: good, sound: backed === team || (backed === 'Draw' && hg === ag) ? 'cheer' : 'boo', buzz: [70, 50, 140], dur: 2600 });
   } else toast('Saving...');
   try {
     const r = await api('accaEvent', p);
@@ -1324,6 +1329,130 @@ function drawTrophy(d) {
 }
 
 
+/* ================= sounds (made in the browser, no files) ================= */
+const SND = { ctx: null, noise: new WeakMap() };
+function soundOn() { return localStorage.getItem('bc_sound') !== 'off'; }
+function audioCtx() {
+  if (!SND.ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; SND.ctx = new C(); }
+  if (SND.ctx.state === 'suspended') SND.ctx.resume();
+  return SND.ctx;
+}
+function sndMaster(ctx, out) {
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 5; comp.attack.value = .004; comp.release.value = .3;
+  const g = ctx.createGain(); g.gain.value = .95;
+  comp.connect(g); g.connect(out);
+  return comp;
+}
+function sndNoise(ctx) {
+  let b = SND.noise.get(ctx);
+  if (b) return b;
+  const len = ctx.sampleRate * 3; b = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = b.getChannelData(0); let p = 0;
+  for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; p = .97 * p + .03 * w; d[i] = w * .5 + p * 3; }
+  SND.noise.set(ctx, b); return b;
+}
+/* A crowd of voices: many slightly different pitches shaped into a vowel, plus the roar of the stand. */
+function sndCrowd(ctx, out, t0, o) {
+  const bus = ctx.createGain(), end = t0 + o.dur;
+  bus.gain.setValueAtTime(0.0001, t0);
+  bus.gain.linearRampToValueAtTime(o.peak, t0 + o.attack);
+  bus.gain.setValueAtTime(o.peak, end - o.release);
+  bus.gain.exponentialRampToValueAtTime(0.0008, end);
+  const tone = ctx.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = o.lp || 3800; tone.connect(bus);
+  const src = ctx.createGain();
+  o.formants.forEach(([f, q, g]) => {
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q;
+    const gg = ctx.createGain(); gg.gain.value = g * 2.2;
+    src.connect(bp); bp.connect(gg); gg.connect(tone);
+  });
+  for (let i = 0; i < o.voices; i++) {
+    const osc = ctx.createOscillator(); osc.type = 'sawtooth';
+    const base = o.lo * Math.pow(o.hi / o.lo, Math.random());
+    const st = t0 + Math.random() * o.spread, vEnd = end - Math.random() * o.release * .6;
+    osc.frequency.setValueAtTime(base * o.glide[0], t0);
+    o.glide.forEach((m, k) => { if (k) osc.frequency.linearRampToValueAtTime(base * m * (1 + (Math.random() - .5) * .07), st + (vEnd - st) * k / (o.glide.length - 1)); });
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 4 + Math.random() * 3.5;
+    const lg = ctx.createGain(); lg.gain.value = base * (o.vib || .018); lfo.connect(lg); lg.connect(osc.frequency);
+    const vg = ctx.createGain(), lvl = (.6 + Math.random() * .8) / Math.sqrt(o.voices);
+    vg.gain.setValueAtTime(0, t0); vg.gain.setValueAtTime(0, st);
+    vg.gain.linearRampToValueAtTime(lvl, Math.min(vEnd - .05, st + o.attack * (.6 + Math.random() * .8)));
+    vg.gain.linearRampToValueAtTime(0, vEnd);
+    osc.connect(vg); vg.connect(src);
+    osc.start(t0); lfo.start(t0); osc.stop(end + .05); lfo.stop(end + .05);
+  }
+  if (o.noise) {
+    const n = ctx.createBufferSource(); n.buffer = sndNoise(ctx); n.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = o.noiseF || 900; f.Q.value = .55;
+    const ng = ctx.createGain(); ng.gain.value = o.noise;
+    n.connect(f); f.connect(ng); ng.connect(bus);
+    n.start(t0, Math.random() * 1.5); n.stop(end + .05);
+  }
+  bus.connect(out);
+}
+/* Applause: hundreds of short claps scattered in time. */
+function sndClaps(ctx, out, t0, dur, peak, density) {
+  const sr = ctx.sampleRate, len = Math.floor(sr * dur), b = ctx.createBuffer(1, len, sr), d = b.getChannelData(0);
+  const n = Math.floor(dur * (density || 160));
+  for (let c = 0; c < n; c++) {
+    const u = Math.random(), t = Math.pow(u, .7) * dur * .92;
+    const env = t < .25 ? t / .25 : Math.max(0, 1 - (t - .25) / (dur - .2));
+    if (Math.random() > env) continue;
+    const s = Math.floor(t * sr), L = Math.floor(sr * (.008 + Math.random() * .018)), amp = .3 + Math.random() * .7;
+    for (let i = 0; i < L && s + i < len; i++) d[s + i] += (Math.random() * 2 - 1) * amp * Math.exp(-i / (L * .25));
+  }
+  const src = ctx.createBufferSource(); src.buffer = b;
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = .5;
+  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 350;
+  const g = ctx.createGain(); g.gain.value = peak;
+  src.connect(bp); bp.connect(hp); hp.connect(g); g.connect(out);
+  src.start(t0);
+}
+/* Referee's pea whistle: a high tone with the pea's rattle. */
+function sndWhistle(ctx, out, t0, blasts) {
+  blasts.forEach(([s, len]) => {
+    const t = t0 + s, stop = t + len + .05;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(.32, t + .025);
+    env.gain.setValueAtTime(.32, t + len - .06); env.gain.linearRampToValueAtTime(0, t + len);
+    const am = ctx.createGain(); am.gain.value = .7;
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 26 + Math.random() * 4;
+    const lfoF = ctx.createGain(); lfoF.gain.value = 190; lfo.connect(lfoF);
+    const lfoA = ctx.createGain(); lfoA.gain.value = .3; lfo.connect(lfoA); lfoA.connect(am.gain);
+    [1, 1.0065, 2.003].forEach((m, i) => {
+      const o = ctx.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(2650 * m, t); o.frequency.linearRampToValueAtTime(2980 * m, t + .05);
+      lfoF.connect(o.frequency);
+      const og = ctx.createGain(); og.gain.value = i === 2 ? .12 : .5;
+      o.connect(og); og.connect(am); o.start(t); o.stop(stop);
+    });
+    const n = ctx.createBufferSource(); n.buffer = sndNoise(ctx); n.loop = true;
+    const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 3200; nf.Q.value = 1.4;
+    const ng = ctx.createGain(); ng.gain.value = .05;
+    n.connect(nf); nf.connect(ng); ng.connect(env);
+    am.connect(env); env.connect(out);
+    lfo.start(t); lfo.stop(stop); n.start(t, Math.random()); n.stop(stop);
+  });
+}
+const AH = [[760, 6, 1], [1220, 7, .7], [2600, 9, .3]], OO = [[310, 6, 1], [860, 8, .45], [2250, 10, .14]];
+const SOUNDS = {
+  cheer: (c, o, t) => { sndCrowd(c, o, t, { voices: 40, lo: 140, hi: 440, formants: AH, glide: [.82, 1.12, 1.2, 1.12, 1.02], dur: 2.8, attack: .22, release: 1.1, peak: .95, noise: .55, noiseF: 1300, spread: .2 }); sndClaps(c, o, t + .35, 2.4, .35, 220); },
+  boo: (c, o, t) => sndCrowd(c, o, t, { voices: 34, lo: 85, hi: 190, formants: OO, glide: [1, 1.03, .98, .9], dur: 2.5, attack: .45, release: .9, peak: .95, noise: .14, noiseF: 420, spread: .35, lp: 2400 }),
+  ooh: (c, o, t) => sndCrowd(c, o, t, { voices: 36, lo: 120, hi: 340, formants: OO, glide: [.88, 1.1, 1.2, 1.04, .8], dur: 1.9, attack: .35, release: .8, peak: .95, noise: .2, noiseF: 650, spread: .18, lp: 3000 }),
+  crowd: (c, o, t) => sndCrowd(c, o, t, { voices: 24, lo: 110, hi: 280, formants: AH, glide: [1, 1.04, 1.1, 1.13], dur: 2.3, attack: 1.1, release: .6, peak: .7, noise: .75, noiseF: 750, spread: .6, vib: .012 }),
+  applause: (c, o, t) => sndClaps(c, o, t, 2.2, 1.3, 190),
+  yellow: (c, o, t) => sndWhistle(c, o, t, [[0, .5]]),
+  red: (c, o, t) => sndWhistle(c, o, t, [[0, .22], [.34, 1.0]]),
+  ko: (c, o, t) => sndWhistle(c, o, t, [[0, .85]]),
+  sh: (c, o, t) => sndWhistle(c, o, t, [[0, .7]]),
+  ht: (c, o, t) => sndWhistle(c, o, t, [[0, .35], [.5, .9]]),
+  ft: (c, o, t) => sndWhistle(c, o, t, [[0, .35], [.5, .35], [1.0, 1.25]])
+};
+function playSound(name) {
+  if (!soundOn() || !SOUNDS[name]) return;
+  try { const ctx = audioCtx(); if (!ctx) return; SOUNDS[name](ctx, sndMaster(ctx, ctx.destination), ctx.currentTime + .02); } catch (e) {}
+}
+
 /* ================= event animations ================= */
 const FX = { t: null, done: null, failed: false, n: 0 };
 function fxBursts(n, colours, delay) {
@@ -1412,6 +1541,7 @@ function playFx(o) {
     ${o.sub ? `<div class="sub">${h(o.sub)}</div>` : ''}
     ${o.sub2 ? `<div class="sub2">${h(o.sub2)}</div>` : ''}
     ${o.tag ? `<div class="tag">${h(o.tag)}</div>` : ''}`;
+  if (o.sound) playSound(o.sound);
   if (o.buzz && navigator.vibrate) { try { navigator.vibrate(o.buzz); } catch (e) {} }
   return new Promise(res => {
     FX.done = () => { FX.done = null; res(); };
@@ -1447,13 +1577,13 @@ function fxForEvent(p) {
   const min = p.minute ? ' ' + p.minute : '';
   const scoreLine = (a, b) => `${shortTeam(d.home)} ${a} - ${b} ${shortTeam(d.away)}`;
   switch (p.kind) {
-    case 'goal': return { stage: fxStage('goal'), cls: 'shake', word: 'GOAL', sub: surname(p.player) + min + (p.assist ? ' · assist ' + surname(p.assist) : ''), sub2: p.side === 'h' ? scoreLine(hs + 1, as) : scoreLine(hs, as + 1), tag: fxBetTag('goal', [p.player, p.assist || '']), buzz: [70, 50, 140], dur: 2600 };
-    case 'owngoal': return { stage: fxStage('owngoal'), cls: 'shake og', word: 'OWN GOAL', sub: 'Counts for ' + team + min, sub2: p.side === 'h' ? scoreLine(hs + 1, as) : scoreLine(hs, as + 1), tag: fxBetTag('owngoal', []), buzz: [70, 50, 140], dur: 2600 };
-    case 'card': return { stage: fxStage('card'), word: 'BOOKED', sub: p.player + min, sub2: team, tag: fxBetTag('card', [p.player]), buzz: 60 };
-    case 'red': return { stage: fxStage('red'), cls: 'redbg', word: 'SENT OFF', sub: p.player + min, sub2: team, tag: fxBetTag('red', [p.player]), buzz: [60, 40, 60] };
-    case 'corner': return { stage: fxStage('corner'), word: 'CORNER', sub: team + min, sub2: 'Corners ' + ((Number(d.score.cornersHome) || 0) + (p.side === 'h' ? 1 : 0)) + ' - ' + ((Number(d.score.cornersAway) || 0) + (p.side === 'a' ? 1 : 0)), tag: fxBetTag('corner', []), buzz: 30 };
-    case 'sot': return { stage: fxStage('sot'), word: 'ON TARGET', sub: p.player + min, sub2: team, tag: fxBetTag('sot', [p.player]), buzz: 30 };
-    case 'sub': return { stage: `<div class="board"><div class="brow in">${ARROW_UP}<span>${h(surname(p.on))}</span></div><div class="brow out">${ARROW_DOWN}<span>${h(surname(p.off))}</span></div></div>`, word: '', sub: 'Substitution' + min, sub2: team, tag: fxBetTag('sub', [p.on, p.off]), buzz: 30, dur: 2100 };
+    case 'goal': return { stage: fxStage('goal'), cls: 'shake', word: 'GOAL', sub: surname(p.player) + min + (p.assist ? ' · assist ' + surname(p.assist) : ''), sub2: p.side === 'h' ? scoreLine(hs + 1, as) : scoreLine(hs, as + 1), tag: fxBetTag('goal', [p.player, p.assist || '']), sound: 'cheer', buzz: [70, 50, 140], dur: 2600 };
+    case 'owngoal': return { stage: fxStage('owngoal'), cls: 'shake og', word: 'OWN GOAL', sub: 'Counts for ' + team + min, sub2: p.side === 'h' ? scoreLine(hs + 1, as) : scoreLine(hs, as + 1), tag: fxBetTag('owngoal', []), sound: 'boo', buzz: [70, 50, 140], dur: 2600 };
+    case 'card': return { stage: fxStage('card'), word: 'BOOKED', sub: p.player + min, sub2: team, tag: fxBetTag('card', [p.player]), sound: 'yellow', buzz: 60 };
+    case 'red': return { stage: fxStage('red'), cls: 'redbg', word: 'SENT OFF', sub: p.player + min, sub2: team, tag: fxBetTag('red', [p.player]), sound: 'red', buzz: [60, 40, 60] };
+    case 'corner': return { stage: fxStage('corner'), word: 'CORNER', sub: team + min, sub2: 'Corners ' + ((Number(d.score.cornersHome) || 0) + (p.side === 'h' ? 1 : 0)) + ' - ' + ((Number(d.score.cornersAway) || 0) + (p.side === 'a' ? 1 : 0)), tag: fxBetTag('corner', []), sound: 'crowd', buzz: 30 };
+    case 'sot': return { stage: fxStage('sot'), word: 'ON TARGET', sub: p.player + min, sub2: team, tag: fxBetTag('sot', [p.player]), sound: 'ooh', buzz: 30 };
+    case 'sub': return { stage: `<div class="board"><div class="brow in">${ARROW_UP}<span>${h(surname(p.on))}</span></div><div class="brow out">${ARROW_DOWN}<span>${h(surname(p.off))}</span></div></div>`, word: '', sub: 'Substitution' + min, sub2: team, tag: fxBetTag('sub', [p.on, p.off]), sound: 'applause', buzz: 30, dur: 2100 };
   }
   return { word: 'SAVED' };
 }
@@ -1465,6 +1595,7 @@ function fxForClock(phase) {
   const onTrack = legs.filter(l => /^won|^winning/i.test(l.status)).length;
   return { stage: fxStage('whistle'), word: words[phase], sub: phase === 'ko' ? d.home + ' v ' + d.away : line,
     sub2: phase === 'ko' ? (legs.length ? legs.length + ' legs riding on it' : '') : (legs.length ? onTrack + ' of ' + legs.length + ' legs on track' : ''),
+    sound: phase,
     buzz: phase === 'ft' ? [120, 80, 120, 80, 260] : [90, 60, 160], dur: 2200 };
 }
 
