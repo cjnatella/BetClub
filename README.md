@@ -61,3 +61,7 @@ All recordings come from Freesound and were trimmed and levelled for the app.
 - Shot on target: "Soccer stadium Oehh.wav", https://freesound.org/s/494362/, CC0
 - Corner: "Millerntor Stadium Crowd Reaction Mood Waves 01", Philipp Feit, Sound Of Sankt Pauli, https://freesound.org/s/829456/, CC0
 - Sub: "Crowd Applause 7", https://freesound.org/s/875909/, CC0
+
+## Fonts
+
+Barlow Condensed (Jeremy Tribby) and Inter (Rasmus Andersson) are bundled in `fonts/` under the SIL Open Font License 1.1; the licence texts are alongside them.

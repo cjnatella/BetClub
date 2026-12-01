@@ -1,9 +1,11 @@
 /* Bet Club service worker: keeps the app shell available offline.
    The page itself is fetched fresh when there is signal, so updates arrive straight away.
    Calls to the sheet are never cached here. */
-const CACHE = 'betclub-v5';
+const CACHE = 'betclub-v6';
 const SHELL = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
-  './sounds/goal.mp3', './sounds/owngoal.mp3', './sounds/whistle.mp3', './sounds/ooh.mp3', './sounds/corner.mp3', './sounds/sub.mp3'];
+  './sounds/goal.mp3', './sounds/owngoal.mp3', './sounds/whistle.mp3', './sounds/ooh.mp3', './sounds/corner.mp3', './sounds/sub.mp3',
+  './fonts/inter-latin-400-normal.woff2', './fonts/inter-latin-500-normal.woff2', './fonts/inter-latin-600-normal.woff2', './fonts/inter-latin-700-normal.woff2', './fonts/inter-latin-800-normal.woff2',
+  './fonts/barlow-condensed-latin-600-normal.woff2', './fonts/barlow-condensed-latin-700-normal.woff2', './fonts/barlow-condensed-latin-800-normal.woff2', './fonts/barlow-condensed-latin-800-italic.woff2'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -23,8 +25,5 @@ self.addEventListener('fetch', e => {
     }
     e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); return r; })));
     return;
-  }
-  if (url.hostname.endsWith('fonts.googleapis.com') || url.hostname.endsWith('fonts.gstatic.com')) {
-    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); return r; })));
   }
 });
