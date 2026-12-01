@@ -1,7 +1,7 @@
 /* Bet Club service worker: keeps the app shell available offline.
    The page itself is fetched fresh when there is signal, so updates arrive straight away.
    Calls to the sheet are never cached here. */
-const CACHE = 'betclub-v1';
+const CACHE = 'betclub-v2';
 const SHELL = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
