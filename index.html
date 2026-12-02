@@ -397,7 +397,7 @@ html.nosplash #splash{display:none}
 
 <script>
 'use strict';
-const APP_VERSION = '8 (1 Dec, build accas)';
+const APP_VERSION = '9 (2 Dec, new match model)';
 /* ================= basics ================= */
 const $ = s => document.querySelector(s);
 const h = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1179,8 +1179,9 @@ function drawBuilder(d) {
     let vline = '';
     if (be !== null && cp !== null) {
       const diff = cp - be;
+      const far = cp > 0 && Math.max(cp / be, be / cp) >= 2;
       vline = `<div class="small" style="margin-top:8px">Chance ${d.money.ghost ? 'with the ghost leg ' : ''}<b>${cp.toFixed(1)}%</b> against the <b>${be.toFixed(1)}%</b> the odds need to break even. ` +
-        (diff >= 1 ? '<span class="pos b">Value on the model.</span>' : diff <= -1 ? '<span class="neg b">The price is short on the model.</span>' : '<span class="b">About a fair price.</span>') + '</div>';
+        (far ? '<span class="warn b">Too far apart to call: the model may be missing something the odds include.</span>' : diff >= 1 ? '<span class="pos b">Value on the model.</span>' : diff <= -1 ? '<span class="neg b">The price is short on the model.</span>' : '<span class="b">About a fair price.</span>') + '</div>';
     }
     html += `<div class="sec">Value check</div><div class="card">
       <div class="grid2"><div><div class="tiny b mute">MODEL (LINKED)</div><div class="b" style="font-size:20px">${h(d.money.modelLinked || '-')}</div></div>
@@ -1406,6 +1407,8 @@ function valueLine(p, odds) {
   const f = fracToNum(odds);
   if (p === null || p === undefined) return '';
   if (f === null) return Math.round(p) + '% chance on the model';
+  const implied = 100 / (f + 1);
+  if (Math.abs(p - implied) > 15) return `<span class="warn b">Big gap: model ${Math.round(p)}%, odds ${Math.round(implied)}%</span>`;
   const e = (p / 100) * (f + 1) - 1;
   return e > .05 ? '<span class="pos b">Value +' + Math.round(e * 100) + '%</span>' : e > -.05 ? '<span class="b">Fair price</span>' : '<span class="neg b">Short ' + Math.round(e * 100) + '%</span>';
 }
@@ -1439,6 +1442,12 @@ function drawAccaBuild(d) {
   </div>`;
   $('#view').innerHTML = html;
 }
+function gapNote(dr) {
+  const gaps = dr.rows.filter(r => r.pick && fracToNum(r.odds) !== null && pickProb(r) !== null && !dr.fixturesChanged && Math.abs(pickProb(r) - 100 / (fracToNum(r.odds) + 1)) > 15);
+  if (!gaps.length) return '';
+  const fav = gaps.filter(r => pickProb(r) < 100 / (fracToNum(r.odds) + 1)).length;
+  return 'The model and the bookie disagree by more than 15 points on ' + gaps.length + (gaps.length === 1 ? ' pick' : ' picks') + '. ' + (fav === gaps.length ? 'The model is cautious with favourites, so the odds may know something it does not (squad, injuries, last season).' : 'With a season of data at most, the model can miss things the odds include, so treat the verdict on these with caution.');
+}
 function abCalcHtml() {
   const dr = AB.draft;
   const picked = dr.rows.filter(r => r.pick);
@@ -1448,7 +1457,8 @@ function abCalcHtml() {
   const model = rated ? picked.reduce((a, r) => a * pickProb(r) / 100, 1) : null;
   const f = fracToNum(dr.odds), implied = f !== null ? 1 / (f + 1) : null;
   return (combined !== null ? `<div class="row between small" style="margin-top:10px"><span>Your picks multiply to <b>${h(fmtFrac(combined))}</b></span>${dr.odds !== fmtFrac(combined) ? `<button class="btn ghost sm" data-act="abUseOdds" data-v="${h(fmtFrac(combined))}">Use this</button>` : ''}</div>` : '')
-    + (model !== null ? `<div class="small" style="margin-top:10px">Model chance <b>${(model * 100).toFixed(1)}%</b>${implied !== null ? ` against the <b>${(implied * 100).toFixed(1)}%</b> the odds need. ` + (model > implied * 1.05 ? '<span class="pos b">Good price.</span>' : model >= implied * .9 ? '<span class="b">About fair.</span>' : '<span class="neg b">Short price.</span>') : ''}</div>` : '')
+    + (model !== null ? `<div class="small" style="margin-top:10px">Model chance <b>${(model * 100).toFixed(1)}%</b>${implied !== null ? ` against the <b>${(implied * 100).toFixed(1)}%</b> the odds need. ` + (Math.max(model / implied, implied / model) >= 2 ? '<span class="warn b">Too far apart to call.</span>' : model > implied * 1.05 ? '<span class="pos b">Good price.</span>' : model >= implied * .9 ? '<span class="b">About fair.</span>' : '<span class="neg b">Short price.</span>') : ''}</div>` : '')
+    + (gapNote(dr) ? `<div class="note small" style="margin-top:10px">${gapNote(dr)}</div>` : '')
     + (dr.stake && f !== null ? `<div class="small mute" style="margin-top:6px">Returns £${(Number(dr.stake) * (f + 1)).toFixed(2)}</div>` : '');
 }
 function abDirty() { AB.dirty = true; const b = document.querySelector('[data-act="abSave"]'); if (b) { b.classList.remove('ghost'); b.classList.add('green'); b.textContent = 'Save to sheet'; } }
@@ -1499,8 +1509,30 @@ A.abSave = el => busy(el, async () => {
 function viewTracker() {
   R.routeKey = 'tracker';
   setTitle('Leg tracker', false);
-  load('tracker', 'tracker', {}, drawTracker);
+  load('tracker', 'tracker', {}, d => { drawTracker(d); drawRatings(); });
 }
+async function drawRatings(fresh) {
+  const box = () => $('#ratingsBox');
+  const c = cache.get('ratings');
+  const paint = d => {
+    if (!box()) return;
+    if (!d.rows.length) { box().innerHTML = `<div class="card small mute">No ratings yet. <button class="btn ghost sm" data-act="refreshModel">Build them now</button></div>`; return; }
+    const info = {}; d.info.forEach(r => info[r[0]] = r[1]);
+    const mx = Math.max(...d.rows.map(r => parseFloat(r[3]) || 0));
+    box().innerHTML = `<div class="card"><div class="small mute" style="margin-bottom:8px">Attack and defence against average (1.00), adjusted for opponents. Defence below 1 concedes less. Home sides score ${h(info['Home advantage (goals multiplier)'] || '')} times as many. Updated ${h(info['Updated'] || '')}, from ${h(info['Matches used'] || '')} matches.</div>
+      <table class="t"><tr><th>Team</th><th class="r">Attack</th><th class="r">Defence</th><th class="r">Overall</th></tr>
+      ${d.rows.map(r => `<tr><td><i style="display:inline-block;width:4px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px;${teamSwatch(r[0])}"></i>${h(r[0])}</td><td class="r">${h(r[1])}</td><td class="r">${h(r[2])}</td><td class="r b">${h(r[3])}</td></tr>`).join('')}</table>
+      <button class="btn ghost wide sm" data-act="refreshModel" style="margin-top:10px">Refresh ratings now</button></div>`;
+  };
+  if (c && !fresh) paint(c.v);
+  try { const d = await api('ratings'); cache.set('ratings', d); paint(d); } catch (e) { if (!c && box()) box().innerHTML = '<div class="card small mute">' + h(e.message) + '</div>'; }
+}
+A.refreshModel = el => busy(el, async () => {
+  el.textContent = 'Refreshing, about a minute...';
+  const r = await api('refreshModel');
+  toast('Ratings updated from ' + r.matches + ' matches');
+  await drawRatings(true);
+});
 function trackerTable(rows) {
   return rows.filter(r => r[0]).map(r => {
     const legs = Number(r[3]) || 0, hit = pct(r[5]), exp = pct(r[6]);
@@ -1523,6 +1555,7 @@ function drawTracker(d) {
   let html = `<div class="tiles">${tiles}</div><div class="small" style="margin:-2px 4px 12px">${h(S[2][0])}</div>`;
   html += `<div class="sec">By market</div><div class="card" style="padding-top:4px">${trackerTable(market)}<div class="tiny mute" style="margin-top:8px">The dark tick is what the model expected.</div></div>`;
   html += `<div class="sec">By confidence</div><div class="card" style="padding-top:4px">${trackerTable(conf)}</div>`;
+  html += `<div class="sec">Team ratings</div><div id="ratingsBox">${skeleton(3).replace('class="card"', 'class="card" style="margin:0"')}</div>`;
   html += '<div class="sec">Ledger</div>' + Object.keys(groups).map((g, gi) => {
     const rows = groups[g];
     const w = rows.filter(r => r[9] === 'Won').length, l = rows.filter(r => r[9] === 'Lost').length;

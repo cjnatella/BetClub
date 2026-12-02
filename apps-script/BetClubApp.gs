@@ -55,7 +55,8 @@ var BC_READ = {
   acca: function (p) { return bcAcca_(p.tab); },
   teams: bcTeams_,
   tracker: bcTracker_,
-  trophy: bcTrophy_
+  trophy: bcTrophy_,
+  ratings: bcRatings_
 };
 
 var BC_WRITE = {
@@ -69,7 +70,8 @@ var BC_WRITE = {
   accaEvent: bcAccaEvent_,
   accaStatus: bcAccaStatus_,
   newAcca: bcNewAcca_,
-  accaSlip: bcAccaSlip_
+  accaSlip: bcAccaSlip_,
+  refreshModel: function () { return bcRefreshRatings(); }
 };
 
 function bcHandle_(p) {
@@ -678,4 +680,147 @@ function bcAccaSlip_(p) {
   if (p.stake !== undefined) sh.getRange('C20').setValue(p.stake === '' ? '' : Number(p.stake));
   if (p.odds !== undefined) { var o = sh.getRange('C21'); o.setNumberFormat('@'); o.setValue(String(p.odds || '')); }
   return { saved: true };
+}
+
+/* ---------- match model: opponent-adjusted team ratings ----------
+ * Rates every team's attack and defence from this season's results, using a blend of
+ * expected goals (70%) and actual goals (30%) from the Fantasy Premier League data, and
+ * adjusting for the opponents faced. Recent matches count more (half-life 120 days), and
+ * ratings are pulled gently towards average while the season is young.
+ * Expected goals for a match: home = base x home advantage x home attack x away defence,
+ *                             away = base x away attack x home defence.
+ */
+var BC_MODEL = { wXg: 0.7, halfLifeDays: 120, ridge: 3, sheet: 'Model ratings' };
+var BC_FPL_NAMES = { 'Brighton': 'Brighton & Hove Albion', 'Leeds': 'Leeds United', 'Man City': 'Manchester City', 'Man Utd': 'Manchester United', 'Newcastle': 'Newcastle United', "Nott'm Forest": 'Nottingham Forest', 'Spurs': 'Tottenham Hotspur', 'Wolves': 'Wolverhampton Wanderers', 'West Ham': 'West Ham United', 'Hull': 'Hull City', 'Coventry': 'Coventry City', 'Ipswich': 'Ipswich Town', 'Leicester': 'Leicester City' };
+
+function bcFplName_(n, sheetTeams) {
+  if (BC_FPL_NAMES[n]) return BC_FPL_NAMES[n];
+  if (sheetTeams.indexOf(n) >= 0) return n;
+  for (var i = 0; i < sheetTeams.length; i++) if (sheetTeams[i].indexOf(n) === 0) return sheetTeams[i];
+  return n;
+}
+
+function bcFetchJson_(url) {
+  var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
+  if (r.getResponseCode() !== 200) throw new Error('FPL ' + r.getResponseCode() + ' for ' + url);
+  return JSON.parse(r.getContentText());
+}
+
+/* Pure fitting step, kept separate so it can be tested on its own.
+ * matches: [{h, a, hs, as, hxg, axg, t}] with h/a team indexes and t = days before now. */
+function bcFitRatings_(matches, nTeams, opt) {
+  opt = opt || BC_MODEL;
+  var att = [], dfn = [], i, s, sweep;
+  for (i = 0; i < nTeams; i++) { att.push(0); dfn.push(0); }
+  var mu = Math.log(1.3), hm = 0.15;
+  var M = matches.map(function (m) {
+    return { h: m.h, a: m.a, w: Math.pow(0.5, m.t / opt.halfLifeDays), yh: opt.wXg * m.hxg + (1 - opt.wXg) * m.hs, ya: opt.wXg * m.axg + (1 - opt.wXg) * m.as };
+  });
+  var lam = function () {
+    return M.map(function (m) { return [Math.exp(mu + hm + att[m.h] + dfn[m.a]), Math.exp(mu + att[m.a] + dfn[m.h])]; });
+  };
+  var cap = function (x) { return Math.max(-1, Math.min(1, x)); };
+  for (sweep = 0; sweep < 500; sweep++) {
+    var step = 0, L, g, hh;
+    // 1. overall goal level
+    L = lam(); g = 0; hh = 0;
+    M.forEach(function (m, k) { g += m.w * (m.yh - L[k][0] + m.ya - L[k][1]); hh += m.w * (L[k][0] + L[k][1]); });
+    mu += cap(g / hh); step = Math.max(step, Math.abs(g / hh));
+    // 2. home advantage
+    L = lam(); g = 0; hh = 0;
+    M.forEach(function (m, k) { g += m.w * (m.yh - L[k][0]); hh += m.w * L[k][0]; });
+    hm += cap(g / hh); step = Math.max(step, Math.abs(g / hh));
+    // 3. attack ratings (independent of each other given the rest), with the pull towards average
+    L = lam();
+    var gA = att.map(function (v) { return -2 * opt.ridge * v; }), hA = att.map(function () { return 2 * opt.ridge; });
+    M.forEach(function (m, k) { gA[m.h] += m.w * (m.yh - L[k][0]); hA[m.h] += m.w * L[k][0]; gA[m.a] += m.w * (m.ya - L[k][1]); hA[m.a] += m.w * L[k][1]; });
+    for (i = 0; i < nTeams; i++) { att[i] += cap(gA[i] / hA[i]); step = Math.max(step, Math.abs(gA[i] / hA[i])); }
+    // 4. defence ratings
+    L = lam();
+    var gD = dfn.map(function (v) { return -2 * opt.ridge * v; }), hD = dfn.map(function () { return 2 * opt.ridge; });
+    M.forEach(function (m, k) { gD[m.a] += m.w * (m.yh - L[k][0]); hD[m.a] += m.w * L[k][0]; gD[m.h] += m.w * (m.ya - L[k][1]); hD[m.h] += m.w * L[k][1]; });
+    for (i = 0; i < nTeams; i++) { dfn[i] += cap(gD[i] / hD[i]); step = Math.max(step, Math.abs(gD[i] / hD[i])); }
+    // keep ratings centred so 1.00 means average (the goal level absorbs the shift)
+    var ma = att.reduce(function (x, y) { return x + y; }, 0) / nTeams, md = dfn.reduce(function (x, y) { return x + y; }, 0) / nTeams;
+    for (i = 0; i < nTeams; i++) { att[i] -= ma; dfn[i] -= md; }
+    mu += ma + md;
+    if (step < 1e-9 && sweep > 10) break;
+  }
+  return { mu: mu, home: hm, att: att, dfn: dfn, sweeps: sweep };
+}
+
+/* Fetches this season's results and expected goals, fits the ratings and writes the Model ratings tab. */
+function bcRefreshRatings() {
+  var ss = SpreadsheetApp.getActive();
+  var sheetTeams = bcTeams_();
+  var base = 'https://fantasy.premierleague.com/api/';
+  var boot = bcFetchJson_(base + 'bootstrap-static/');
+  var fixtures = bcFetchJson_(base + 'fixtures/');
+  var teamName = {}, teamIdx = {}, names = [];
+  boot.teams.forEach(function (t, i) { teamName[t.id] = bcFplName_(t.name, sheetTeams); teamIdx[t.id] = i; names.push(teamName[t.id]); });
+  // per-match team expected goals = sum of each player's expected goals in that match
+  var players = boot.elements.filter(function (e) { return e.minutes > 0; });
+  var xg = {};
+  for (var b = 0; b < players.length; b += 40) {
+    var batch = players.slice(b, b + 40);
+    var res = UrlFetchApp.fetchAll(batch.map(function (e) { return { url: base + 'element-summary/' + e.id + '/', muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } }; }));
+    res.forEach(function (r, k) {
+      if (r.getResponseCode() !== 200) return;
+      var team = batch[k].team;
+      (JSON.parse(r.getContentText()).history || []).forEach(function (row) {
+        if (!row.minutes) return;
+        var key = row.fixture + '_' + team;
+        xg[key] = (xg[key] || 0) + parseFloat(row.expected_goals || 0);
+      });
+    });
+    Utilities.sleep(150);
+  }
+  var now = Date.now(), matches = [];
+  fixtures.forEach(function (f) {
+    if (!f.finished || f.team_h_score === null) return;
+    var hx = xg[f.id + '_' + f.team_h], ax = xg[f.id + '_' + f.team_a];
+    if (hx === undefined || ax === undefined) return;
+    matches.push({ h: teamIdx[f.team_h], a: teamIdx[f.team_a], hs: f.team_h_score, as: f.team_a_score, hxg: hx, axg: ax, t: (now - new Date(f.kickoff_time).getTime()) / 86400000 });
+  });
+  if (matches.length < 20) throw new Error('Only ' + matches.length + ' matches with expected goals, so the ratings were not updated');
+  var fit = bcFitRatings_(matches, names.length);
+  var games = names.map(function () { return 0; });
+  matches.forEach(function (m) { games[m.h]++; games[m.a]++; });
+  var rows = names.map(function (n, i) { return [n, Math.exp(fit.att[i]), Math.exp(fit.dfn[i]), Math.exp(fit.att[i] - fit.dfn[i]), games[i]]; });
+  rows.sort(function (x, y) { return y[3] - x[3]; });
+
+  var sh = ss.getSheetByName(BC_MODEL.sheet) || ss.insertSheet(BC_MODEL.sheet);
+  sh.clear();
+  sh.getRange('A1').setValue('MODEL RATINGS').setFontWeight('bold').setFontSize(14);
+  sh.getRange('A2').setValue('Opponent-adjusted team ratings from this season: 70% expected goals, 30% actual goals, recent matches weighted more. 1.00 is average. Attack above 1 scores more; defence below 1 concedes less. Refreshed every morning by the Bet Club script.').setWrap(true);
+  sh.getRange('A4:E4').setValues([['TEAM', 'ATTACK', 'DEFENCE', 'OVERALL', 'GAMES']]).setFontWeight('bold');
+  sh.getRange(5, 1, rows.length, 5).setValues(rows);
+  sh.getRange(5, 2, rows.length, 3).setNumberFormat('0.00');
+  sh.getRange('G4:H9').setValues([
+    ['Away side base goals', Math.exp(fit.mu)],
+    ['Home advantage (goals multiplier)', Math.exp(fit.home)],
+    ['Matches used', matches.length],
+    ['Updated', new Date()],
+    ['Expected goals weight', BC_MODEL.wXg],
+    ['Pull towards average', BC_MODEL.ridge]
+  ]);
+  sh.getRange('H4:H5').setNumberFormat('0.000');
+  sh.getRange('H7').setNumberFormat('d mmm yyyy hh:mm');
+  sh.getRange('G4:G9').setFontWeight('bold');
+  sh.setColumnWidth(1, 190); sh.setColumnWidth(7, 230);
+  sh.setFrozenRows(4);
+  return { matches: matches.length, updated: new Date().toISOString(), top: rows[0][0] };
+}
+
+/* Run once from the editor: refreshes the ratings every morning at about 6am. */
+function bcInstallModelTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'bcRefreshRatings') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('bcRefreshRatings').timeBased().everyDays(1).atHour(6).create();
+  return bcRefreshRatings();
+}
+
+function bcRatings_() {
+  var sh = SpreadsheetApp.getActive().getSheetByName(BC_MODEL.sheet);
+  if (!sh) return { rows: [], info: [] };
+  return { rows: bcTrim_(sh.getRange('A5:E24').getDisplayValues()).filter(function (r) { return r[0]; }), info: bcTrim_(sh.getRange('G4:H9').getDisplayValues()) };
 }
