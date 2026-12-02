@@ -65,3 +65,11 @@ All recordings come from Freesound and were trimmed and levelled for the app.
 ## Fonts
 
 Barlow Condensed (Jeremy Tribby) and Inter (Rasmus Andersson) are bundled in `fonts/` under the SIL Open Font License 1.1; the licence texts are alongside them.
+
+## Match model
+
+Since 2 December 2026, builders and accas use opponent-adjusted team ratings. Each morning at about 6am the script (`bcRefreshRatings`) pulls this season's results and every player's match-by-match expected goals from the Fantasy Premier League API. It rates each team's attack and defence on a blend of 70% expected goals and 30% actual goals, adjusted for the opponents faced, with recent matches weighted more and ratings pulled gently towards average early in the season. Home advantage is measured from the season's results. The ratings are written to the **Model ratings** tab and shown on the app's Tracker tab, where they can also be refreshed by hand.
+
+Expected goals for a match are base × home advantage × home attack × away defence, and base × away attack × home defence. If the ratings tab is ever missing, the templates fall back to the previous goals-and-xG model. Bets made before the switch keep their original numbers.
+
+In a walk-forward test on gameweeks 5 to 12 (each prediction made only from earlier results) the new model scored a log loss of 1.034 against 1.052 for the old one. That is an improvement, but 80 matches is a small sample. Where the model and the bookie differ by more than 15 points, the app and the acca Value column say so instead of calling it value or short.
