@@ -469,13 +469,46 @@ function bcReference_() {
       apps: n(r[8]), starts: n(r[9]), mins: n(r[10]), goals: n(r[11]), assists: n(r[12]), yellows: n(r[13]), reds: n(r[14]), xg: n(r[15]), xa: n(r[16]),
       gamesScored: n(r[17]), gamesGA: n(r[18]), gamesBooked: n(r[19]), gamesSB: n(r[20]) };
   });
-  var referees = get('Referees', 'A6:F60').filter(function (r) { return r[0] && !/^Waiting/.test(r[0]); }).map(function (r) {
+  var referees = [];
+  try { referees = bcRefereesFetch_(); } catch (e) {}
+  if (!referees.length) referees = get('Referees', 'A6:F60').filter(function (r) { return r[0] && !/^Waiting/.test(r[0]); }).map(function (r) {
     return { name: r[0], games: n(r[1]), yellows: n(r[2]), reds: n(r[3]), cards: n(r[4]), factor: n(r[5]) };
   });
   var tsh = ss.getSheetByName('Team data');
   var table = tsh ? tsh.getRange('A1:V21').getDisplayValues().filter(function (r) { return r[1]; }) : [];
   var teamNames = teams.map(function (t) { return t.team; });
   return { fetchedAt: new Date().toISOString(), ratings: rat, teams: teams, players: players, referees: referees, table: table, squads: bcSquads_(teamNames) };
+}
+
+/* Cards by referee from football-data.co.uk, worked out here because the sheet's IMPORTDATA formula
+   only refreshes while someone has the sheet open. Factor = cards a game, pulled towards the league
+   average by 6 games of weighting, divided by the league average (as on the old Referees tab). */
+function bcRefereesFetch_() {
+  var cache = CacheService.getScriptCache(), hit = cache.get('BC_REFS');
+  if (hit) return JSON.parse(hit);
+  var now = new Date(), y = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+  var season = String(y % 100) + String((y + 1) % 100);
+  var res = UrlFetchApp.fetch('https://www.football-data.co.uk/mmz4281/' + season + '/E0.csv', { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('football-data ' + res.getResponseCode());
+  var rows = Utilities.parseCsv(res.getContentText());
+  var h = rows[0], ix = function (k) { return h.indexOf(k); };
+  var cR = ix('Referee'), cHY = ix('HY'), cAY = ix('AY'), cHR = ix('HR'), cAR = ix('AR');
+  if (cR < 0 || cHY < 0) throw new Error('football-data columns changed');
+  var by = {}, totalCards = 0, games = 0;
+  rows.slice(1).forEach(function (r) {
+    if (!r[cR]) return;
+    var y1 = Number(r[cHY]) + Number(r[cAY]), r1 = Number(r[cHR]) + Number(r[cAR]);
+    if (isNaN(y1)) return;
+    var o = by[r[cR]] || (by[r[cR]] = { g: 0, y: 0, r: 0 });
+    o.g++; o.y += y1; o.r += r1 || 0; totalCards += y1 + (r1 || 0); games++;
+  });
+  var L = games ? totalCards / games : 4, W = 6;
+  var out = Object.keys(by).map(function (k) {
+    var o = by[k], cards = (o.y + o.r) / o.g;
+    return { name: k, games: o.g, yellows: o.y / o.g, reds: o.r / o.g, cards: cards, factor: ((o.g * cards + W * L) / (o.g + W)) / L };
+  }).sort(function (a, b) { return b.games - a.games || a.name.localeCompare(b.name); });
+  try { cache.put('BC_REFS', JSON.stringify(out), 21600); } catch (e) {}
+  return out;
 }
 
 /* ---------- the bet store: one row per document in the hidden "App data" tab ---------- */
