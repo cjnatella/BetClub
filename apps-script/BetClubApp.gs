@@ -263,7 +263,7 @@ function bcBuilder_(tab) {
     score: { home: helper[0], away: helper[1], cornersHome: helper[2], cornersAway: helper[3], cardsHome: helper[4], cardsAway: helper[5] },
     legs: legs,
     money: {
-      stake: cell(59, 4), odds: cell(59, 14), ghost: cell(60, 4) === 'TRUE', ret: cell(60, 14),
+      stake: cell(59, 4), odds: cell(59, 14), ghost: cell(60, 4) === 'TRUE', free: cell(60, 9) === 'TRUE', ret: cell(60, 14),
       offer: cell(61, 4), cashed: cell(62, 4), review: cell(63, 4), didPay: cell(62, 14),
       chanceNow: cell(64, 4), range: cell(64, 14),
       modelLinked: cell(66, 4), implied: cell(67, 4), verdict: cell(68, 4), story: cell(69, 3)
@@ -312,7 +312,7 @@ function bcAcca_(tab) {
     fixtures: fixtures,
     squads: bcSquads_(teams),
     dateIso: bcIso_(dateRaw),
-    money: { date: v[18][2], stake: v[19][2], odds: v[20][2], ret: v[21][2], model: v[22][2], implied: v[23][2], verdict: v[24][2], offer: v[25][2], review: v[25][8], cashed: v[26][2], didPay: v[27][2] },
+    money: { date: v[18][2], stake: v[19][2], free: v[19][6] === 'TRUE', odds: v[20][2], ret: v[21][2], model: v[22][2], implied: v[23][2], verdict: v[24][2], offer: v[25][2], review: v[25][8], cashed: v[26][2], didPay: v[27][2] },
     commentary: v[18][8],
     events: bcEventLog_(tab).slice(-12)
   };
@@ -398,9 +398,17 @@ function bcEvent_(p) {
       var off = bcFindPlayer_(sh, mc, p.side, p.off);
       var on = bcFindPlayer_(sh, mc, p.side, p.on);
       if (!on.isSub) throw new Error(p.on + ' is not on the bench');
+      if (String(sh.getRange(bcA1_(on.row, on.col + 6)).getDisplayValue()).trim()) throw new Error(p.on + ' has already come on');
       var minNum = String(minute).replace(/'/g, '');
-      rec.set(bcA1_(off.row, off.col + 6), minNum + "'", true);
-      rec.set(bcA1_(off.row, off.col + 7), p.on);
+      // A starter's row has OFF and REPLACED BY. A sub's row only has ON and FOR, so when a sub
+      // is taken off his own row is left alone: the incoming sub's FOR cell records it, and the
+      // sheet works out who replaced him from that.
+      if (!off.isSub) {
+        rec.set(bcA1_(off.row, off.col + 6), minNum + "'", true);
+        rec.set(bcA1_(off.row, off.col + 7), p.on);
+      } else if (!String(sh.getRange(bcA1_(off.row, off.col + 6)).getDisplayValue()).trim()) {
+        throw new Error(p.off + ' has not come on yet');
+      }
       rec.set(bcA1_(on.row, on.col + 6), minNum + "'", true);
       rec.set(bcA1_(on.row, on.col + 7), p.off);
       desc = minute + ' Sub: ' + surname(p.on) + ' on for ' + surname(p.off);
@@ -513,6 +521,7 @@ function bcLegs_(p) {
   if (p.stake !== undefined) sh.getRange('D59').setValue(p.stake === '' ? '' : Number(p.stake));
   if (p.odds !== undefined) { var o = sh.getRange('N59'); o.setNumberFormat('@'); o.setValue(String(p.odds || '')); }
   if (p.ghost !== undefined) sh.getRange('D60').setValue(!!p.ghost);
+  if (p.free !== undefined) sh.getRange('I60').setValue(!!p.free);
   return { saved: legs.length };
 }
 
@@ -679,6 +688,7 @@ function bcAccaSlip_(p) {
   }
   if (p.stake !== undefined) sh.getRange('C20').setValue(p.stake === '' ? '' : Number(p.stake));
   if (p.odds !== undefined) { var o = sh.getRange('C21'); o.setNumberFormat('@'); o.setValue(String(p.odds || '')); }
+  if (p.free !== undefined) sh.getRange('G20').setValue(!!p.free);
   return { saved: true };
 }
 

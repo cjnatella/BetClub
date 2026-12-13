@@ -632,7 +632,7 @@ function drawHome(d) {
     <a class="card" style="display:block;text-decoration:none" href="${betHref(b.tab, true)}">
       <div class="row between"><div class="b">${h(b.tab)}</div><span class="pill n">Live</span></div>
       <div class="small" style="margin:6px 0 8px">${statusPill(b.status)}</div>
-      <div class="row between small mute"><span>${h(b.legs)} legs · ${h(b.onTrack)} on track</span><span>${h(b.stake)} at ${h(b.odds)} → <b class="pos">${h(b.potential)}</b></span></div>
+      <div class="row between small mute"><span>${h(b.legs)} legs · ${h(b.onTrack)} on track</span><span>${h(/^£?0(\.00)?$/.test(String(b.stake).trim()) ? 'Free bet' : b.stake)} at ${h(b.odds)} → <b class="pos">${h(b.potential)}</b></span></div>
     </a>`).join('') : '<div class="card mute small">Nothing in play. When a match kicks off, open it from Coming up and tap Match started.</div>';
 
   if (upcoming.length || fresh.length) {
@@ -796,7 +796,7 @@ function drawMatch(d) {
       <div class="grow"><div class="b">Chance it comes in</div><div class="small mute">${h(cp !== null ? chanceSub : (chance || 'Waiting for leg ratings'))}${ghost ? ', ghost leg on' : ''}</div>
         ${d.money.range ? `<div class="small" style="margin-top:5px">Fair cash out <b>${h(d.money.range)}</b></div>` : ''}</div>
     </div>
-    <div class="row between small mute" style="margin-top:10px"><span>${h(d.money.stake || '-')} at ${h(d.money.odds || '-')}</span><span>Returns <b class="pos">${h(d.money.ret || '-')}</b></span></div>
+    <div class="row between small mute" style="margin-top:10px"><span>${h(d.money.stake || '-')}${d.money.free ? ' free bet' : ''} at ${h(d.money.odds || '-')}</span><span>Returns <b class="pos">${h(d.money.ret || '-')}</b></span></div>
   </div>`;
 
   html += `<div class="sec">Your legs · ${won} of ${legs.length} on track</div><div class="card">` +
@@ -860,7 +860,9 @@ function sidePlayers(side, which) {
   const t = M.d.lineups[side === 'h' ? 'home' : 'away'];
   const starters = t.starters.filter(p => p.name);
   const subs = t.subs.filter(p => p.name);
-  const onPitch = starters.filter(p => !p.off).concat(subs.filter(p => p.on));
+  // A sub who came on and was then replaced shows up as another sub's FOR.
+  const replaced = new Set(subs.filter(p => p.on && p.forName).map(p => p.forName));
+  const onPitch = starters.filter(p => !p.off).concat(subs.filter(p => p.on && !replaced.has(p.name)));
   if (which === 'pitch') return onPitch;
   if (which === 'bench') return subs.filter(p => !p.on);
   return starters.concat(subs);
@@ -986,7 +988,7 @@ function drawAcca(d) {
   let html = '';
   if (d.banner) html += `<div class="note small"><b>${h(d.banner)}</b></div>`;
   html += `<div class="card"><div class="grid3">
-     <div><div class="tiny b mute">STAKE</div><div class="b">${h(m.stake || '-')}</div></div>
+     <div><div class="tiny b mute">STAKE</div><div class="b">${h(m.stake || '-')}${m.free ? ' <span class="small mute">free</span>' : ''}</div></div>
      <div><div class="tiny b mute">ODDS</div><div class="b">${h(m.odds || '-')}</div></div>
      <div><div class="tiny b mute">RETURNS</div><div class="b pos">${h(m.ret || '-')}</div></div></div>
      <div class="small" style="margin-top:10px"><span class="mute">Model</span> <b>${h(m.model)}</b> <span class="mute">v bookie</span> <b>${h(m.implied)}</b></div>
@@ -1132,7 +1134,8 @@ function draftFrom(d) {
     legs: d.legs.filter(l => l.type).map(l => ({ type: l.type, pick: l.pick, line: l.line, superSub: l.superSub, model: l.model, season: l.season })),
     stake: String(d.money.stake || '').replace(/[£,]/g, ''),
     odds: d.money.odds || '',
-    ghost: !!d.money.ghost
+    ghost: !!d.money.ghost,
+    free: !!d.money.free
   };
 }
 function pickOptions(d, type) {
@@ -1168,6 +1171,7 @@ function drawBuilder(d) {
       <div><label class="f" for="slOdds">Odds (fractional)</label><input class="in" id="slOdds" type="text" autocomplete="off" placeholder="e.g. 10/1" value="${h(dr.odds)}" data-act-input="slip"></div>
     </div>
     <div class="toggle"><div><div class="b">Ghost leg</div><div class="small mute">One leg can lose and the bet still pays</div></div><button class="sw ${dr.ghost ? 'on' : ''}" data-act="ghost" aria-label="Ghost leg"></button></div>
+    <div class="toggle"><div><div class="b">Free bet</div><div class="small mute">Not your money: a win pays the winnings only, without the stake back</div></div><button class="sw ${dr.free ? 'on' : ''}" data-act="freeBet" aria-label="Free bet"></button></div>
     <button class="btn wide ${B.dirty ? 'green' : 'ghost'}" data-act="saveSlip">${B.dirty ? 'Save to sheet' : 'Saved'}</button>
   </div>`;
 
@@ -1229,6 +1233,7 @@ function markDirty() {
   if (b) { b.classList.remove('ghost'); b.classList.add('green'); b.textContent = 'Save to sheet'; }
 }
 A.ghost = el => { B.draft.ghost = !B.draft.ghost; el.classList.toggle('on', B.draft.ghost); markDirty(); };
+A.freeBet = el => { B.draft.free = !B.draft.free; el.classList.toggle('on', B.draft.free); markDirty(); };
 A.delLeg = el => { B.draft.legs.splice(Number(el.dataset.i), 1); B.dirty = true; drawBuilder(B.d); };
 A.addSug = el => {
   const x = B.d.scouting.suggested[Number(el.dataset.i)];
@@ -1280,7 +1285,7 @@ A.saveSlip = el => busy(el, async () => {
   const dr = B.draft;
   if (dr.odds && !validFrac(dr.odds)) throw new Error('Odds need to be fractional, like 10/1, 9/2 or evens');
   if (dr.stake !== '' && !(Number(dr.stake) >= 0)) throw new Error('Check the stake');
-  await api('legs', { tab: B.tab, legs: dr.legs.map(l => ({ type: l.type, pick: l.pick, line: l.line, superSub: l.superSub })), stake: dr.stake, odds: dr.odds.trim(), ghost: dr.ghost });
+  await api('legs', { tab: B.tab, legs: dr.legs.map(l => ({ type: l.type, pick: l.pick, line: l.line, superSub: l.superSub })), stake: dr.stake, odds: dr.odds.trim(), ghost: dr.ghost, free: dr.free });
   B.dirty = false; B.draft = null;
   toast('Saved. The sheet is rating your legs.');
   await load('b:' + B.tab, 'builder', { tab: B.tab }, drawBuilder, { quiet: true, noCache: true });
@@ -1399,7 +1404,7 @@ function viewAccaBuild(tab) {
 function abDraftFrom(d) {
   return {
     rows: d.fixtures.map(f => { const k = koLocal(f.koIso, d.dateIso); return { row: f.row, home: f.home, away: f.away, ko: k ? k.toISOString() : '', time: hhmm(k) || f.ko, pick: f.pick, odds: f.odds, pH: pct(f.pH), pD: pct(f.pD), pA: pct(f.pA), modelPick: f.modelPick, confidence: f.confidence, fair: f.fair, status: f.status }; }),
-    stake: String(d.money.stake || '').replace(/[£,]/g, ''), odds: d.money.odds || '', fixturesChanged: false
+    stake: String(d.money.stake || '').replace(/[£,]/g, ''), odds: d.money.odds || '', free: !!d.money.free, fixturesChanged: false
   };
 }
 function pickProb(r) { return r.pick === 'Home' ? r.pH : r.pick === 'Draw' ? r.pD : r.pick === 'Away' ? r.pA : null; }
@@ -1437,6 +1442,7 @@ function drawAccaBuild(d) {
   html += `<div class="sec">Stake and odds</div><div class="card">
     <div class="grid2"><div><label class="f" for="abStake">Stake (£)</label><input class="in" id="abStake" type="number" inputmode="decimal" step="0.01" value="${h(dr.stake)}" data-ab="stake"></div>
     <div><label class="f" for="abOdds">Acca odds (fractional)</label><input class="in" id="abOdds" autocomplete="off" placeholder="e.g. 24/1" value="${h(dr.odds)}" data-ab="accaOdds"></div></div>
+    <div class="toggle"><div><div class="b">Free bet</div><div class="small mute">Not your money: a win pays the winnings only, without the stake back</div></div><button class="sw ${dr.free ? 'on' : ''}" data-act="abFree" aria-label="Free bet"></button></div>
     <div id="abCalc">${abCalcHtml()}</div>
     <div style="height:12px"></div><button class="btn wide ${AB.dirty ? 'green' : 'ghost'}" data-act="abSave">${AB.dirty ? 'Save to sheet' : 'Saved'}</button>
   </div>`;
@@ -1459,9 +1465,10 @@ function abCalcHtml() {
   return (combined !== null ? `<div class="row between small" style="margin-top:10px"><span>Your picks multiply to <b>${h(fmtFrac(combined))}</b></span>${dr.odds !== fmtFrac(combined) ? `<button class="btn ghost sm" data-act="abUseOdds" data-v="${h(fmtFrac(combined))}">Use this</button>` : ''}</div>` : '')
     + (model !== null ? `<div class="small" style="margin-top:10px">Model chance <b>${(model * 100).toFixed(1)}%</b>${implied !== null ? ` against the <b>${(implied * 100).toFixed(1)}%</b> the odds need. ` + (Math.max(model / implied, implied / model) >= 2 ? '<span class="warn b">Too far apart to call.</span>' : model > implied * 1.05 ? '<span class="pos b">Good price.</span>' : model >= implied * .9 ? '<span class="b">About fair.</span>' : '<span class="neg b">Short price.</span>') : ''}</div>` : '')
     + (gapNote(dr) ? `<div class="note small" style="margin-top:10px">${gapNote(dr)}</div>` : '')
-    + (dr.stake && f !== null ? `<div class="small mute" style="margin-top:6px">Returns £${(Number(dr.stake) * (f + 1)).toFixed(2)}</div>` : '');
+    + (dr.stake && f !== null ? `<div class="small mute" style="margin-top:6px">Returns £${(Number(dr.stake) * (f + (dr.free ? 0 : 1))).toFixed(2)}${dr.free ? ' (free bet, so no stake back)' : ''}</div>` : '');
 }
 function abDirty() { AB.dirty = true; const b = document.querySelector('[data-act="abSave"]'); if (b) { b.classList.remove('ghost'); b.classList.add('green'); b.textContent = 'Save to sheet'; } }
+A.abFree = el => { AB.draft.free = !AB.draft.free; el.classList.toggle('on', AB.draft.free); abDirty(); const c = $('#abCalc'); if (c) c.innerHTML = abCalcHtml(); };
 A.abPick = el => { const r = AB.draft.rows[Number(el.dataset.i)]; r.pick = r.pick === el.dataset.v ? '' : el.dataset.v; abDirty(); drawAccaBuild(AB.d); };
 A.abDel = el => { AB.draft.rows.splice(Number(el.dataset.i), 1); AB.draft.fixturesChanged = true; abDirty(); drawAccaBuild(AB.d); };
 A.abUseOdds = el => { AB.draft.odds = el.dataset.v; const o = $('#abOdds'); if (o) o.value = el.dataset.v; abDirty(); $('#abCalc').innerHTML = abCalcHtml(); };
@@ -1496,7 +1503,7 @@ A.abSave = el => busy(el, async () => {
   for (const r of dr.rows) if (r.pick && r.odds && !validFrac(r.odds)) throw new Error('Odds for ' + r.home + ' v ' + r.away + ' need to be fractional, like 6/4 or evens');
   if (dr.odds && !validFrac(dr.odds)) throw new Error('Acca odds need to be fractional, like 24/1');
   if (dr.stake !== '' && !(Number(dr.stake) >= 0)) throw new Error('Check the stake');
-  const p = { tab: AB.tab, stake: dr.stake, odds: dr.odds.trim() };
+  const p = { tab: AB.tab, stake: dr.stake, odds: dr.odds.trim(), free: !!dr.free };
   if (dr.fixturesChanged) { p.rewrite = true; p.rows = dr.rows.map(r => ({ home: r.home, away: r.away, ko: r.ko, pick: r.pick, odds: (r.odds || '').trim() })); }
   else p.picks = dr.rows.map(r => ({ row: r.row, pick: r.pick || '', odds: (r.odds || '').trim() }));
   await api('accaSlip', p);
@@ -2139,12 +2146,13 @@ function showSummary(info) {
   if (!info) return fxHide();
   const el = $('#fx');
   if (el.querySelector('.sumcard')) return;
-  const label = info.kind === 'won' ? 'Won ' + info.ret : info.kind === 'out' ? 'Cashed out ' + info.ret : 'Lost ' + (info.stake || '');
+  const free = /^£?0(\.00)?$/.test(String(info.stake || '').trim());
+  const label = info.kind === 'won' ? 'Won ' + info.ret : info.kind === 'out' ? 'Cashed out ' + info.ret : free ? 'Free bet lost' : 'Lost ' + (info.stake || '');
   const legs = info.legs.map((l, i) => `<div class="sum-leg ${l.status}" style="animation-delay:${(.15 + i * .07).toFixed(2)}s"><span class="ic">${l.status === 'won' ? TICK : l.status === 'lost' ? CROSS : DASH}</span><span class="tx">${h(l.desc)}</span><span class="st">${l.status === 'void' ? 'void' : l.status}</span></div>`).join('');
   const card = document.createElement('div');
   card.className = 'sumcard';
   card.innerHTML = `<div class="sheet2"><div class="sum-top"><div><div class="sum-res ${info.kind}">${h(label)}</div><div class="sum-meta">${h(info.title)}${info.sub ? ', ' + h(info.sub) : ''}</div></div></div>
-    <div class="sum-meta">${h(info.stake || '')} at ${h(info.odds || '')}${info.pl ? ', profit ' + h(info.pl) : ''}</div>
+    <div class="sum-meta">${h(free ? 'Free bet' : info.stake || '')} at ${h(info.odds || '')}${info.pl ? ', profit ' + h(info.pl) : ''}</div>
     ${legs ? `<div class="sum-legs">${legs}</div>` : ''}${info.note ? `<div class="sum-note">${h(info.note)}</div>` : ''}
     <div class="sum-btns"><button class="btn ghost" data-act="sumOpen" data-tab="${h(info.tab)}">Open bet</button><button class="btn" data-act="fxClose">Done</button></div></div>`;
   el.appendChild(card);
