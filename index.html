@@ -177,6 +177,8 @@ details.more summary::after{content:"+";color:var(--mute);font-size:18px}
 details.more[open] summary::after{content:"\2212"}
 .evgrid.more4{grid-template-columns:repeat(5,1fr)}
 .xs td,.xs th{font-size:12.5px}
+.sc-row{padding:9px 0;border-top:1px solid var(--line)}
+.sc-row:first-child{border-top:0;padding-top:2px}
 .seg button{flex:1;border:0;background:none;padding:9px;border-radius:10px;font-weight:700;font-size:14px;color:var(--mute)}
 .seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .player{display:flex;align-items:center;gap:10px;padding:11px 14px;border-top:1px solid var(--line)}
@@ -1240,19 +1242,67 @@ function viewScout(tab) {
   setTitle(tab, true);
   load(R.routeKey, 'builder', { tab }, drawScout);
 }
+/* Scouting laid out for a phone: plain rows with a chance bar, fair odds and the read, instead of wide tables. */
+function readClass(r) { r = String(r || '').toLowerCase(); return /strong|likely/.test(r) ? 'pos' : /even/.test(r) ? '' : /outside|long/.test(r) ? 'mute' : ''; }
+function chanceRow(label, chance, fair, read, sub) {
+  const p = pct(chance);
+  return `<div class="sc-row"><div class="row between"><span class="b">${h(label)}</span><span class="small"><b>${h(chance)}</b>${fair ? ` <span class="mute">· fair ${h(fair)}</span>` : ''}</span></div>
+    <div class="bar" style="margin:5px 0 3px;height:6px"><i style="width:${p || 0}%;background:${p >= 65 ? 'var(--green)' : p >= 45 ? 'var(--amber)' : 'var(--grey,#8C99AD)'}"></i></div>
+    ${read || sub ? `<div class="row between tiny"><span class="mute">${h(sub || '')}</span><span class="b ${readClass(read)}">${h(read || '')}</span></div>` : ''}</div>`;
+}
+function playerName(raw) {
+  const m = String(raw || '').match(/^(.*?)\s*\((\w{2,4})\)\s*(?:\[(.*?)\])?\s*$/);
+  return m ? { name: m[1], team: m[2], flag: m[3] || '' } : { name: String(raw || ''), team: '', flag: '' };
+}
 function scoutingHtml(d) {
   const s = d.scouting;
-  const tbl = (rows, cols) => `<table class="t"><tr>${cols.map((c, i) => `<th class="${i ? 'r' : ''}">${c}</th>`).join('')}</tr>${rows.filter(r => r[0]).map(r => `<tr>${r.map((c, i) => `<td class="${i ? 'r' : ''}">${h(c)}</td>`).join('')}</tr>`).join('')}</table>`;
-  let html = `<details class="card" open><summary>Result and goals</summary>
-    ${tbl(s.result, ['Result', 'Chance', 'Fair', 'Read'])}
-    <div class="small" style="margin:8px 0"><span class="mute">Expected:</span> ${h(s.expected)}<br><span class="mute">Likeliest:</span> ${h(s.likeliest)}</div>
-    ${tbl(s.goals, ['Goals', 'Chance', 'Fair', 'Read'])}</details>`;
-  html += `<details class="card" open><summary>Corners and cards</summary>${tbl(s.cornersCards, ['Market', 'Chance', 'Fair', 'Read'])}
-    <div class="small" style="margin-top:8px">${s.perGame.filter(r => r[0]).map(r => `<span class="mute">${h(r[0])}:</span> ${h(r[1])}`).join('<br>')}</div></details>`;
-  html += `<details class="card"><summary>Players: goals</summary>${tbl(s.scorers, ['Player', 'Score', 'Odds', 'S or A', 'Odds'])}</details>`;
-  html += `<details class="card"><summary>Players: cards</summary>${tbl(s.carders, ['Player', 'Card', 'Odds', 'Record'])}</details>`;
-  if (s.teamNews) html += `<details class="card"><summary>Team news</summary><div class="small pre">${h(s.teamNews)}</div></details>`;
-  if (s.note) html += `<div class="small mute" style="margin:6px 4px">${h(s.note)}</div>`;
+  const res = s.result.filter(r => r[0]);
+  let html = '';
+  if (res.length === 3) {
+    const [pH, pD, pA] = res.map(r => pct(r[1]) || 0);
+    html += `<div class="card"><div class="tiny b mute" style="margin-bottom:6px">MATCH RESULT</div>
+      <div class="row between b" style="font-size:15px"><span>${h(shortTeam(d.home))} ${h(res[0][1])}</span><span class="mute" style="font-weight:600">Draw ${h(res[1][1])}</span><span>${h(res[2][1])} ${h(shortTeam(d.away))}</span></div>
+      <div style="display:flex;height:10px;border-radius:999px;overflow:hidden;margin:8px 0 6px;gap:2px"><i style="flex:${pH};background:${teamColour(d.home)}"></i><i style="flex:${pD};background:var(--line)"></i><i style="flex:${pA};background:${teamColour(d.away)}"></i></div>
+      <div class="row between tiny mute"><span>fair ${h(res[0][2])}</span><span>fair ${h(res[1][2])}</span><span>fair ${h(res[2][2])}</span></div>
+      ${s.expected ? `<div class="small" style="margin-top:12px"><span class="mute">Expected score</span> <b>${h(String(s.expected).replace(/\s+/g, ' '))}</b></div>` : ''}
+      ${s.likeliest ? `<div class="chips" style="margin-top:8px">${String(s.likeliest).split(/\s{3,}/).filter(Boolean).map(x => `<span class="chip" style="font-weight:600">${h(x.replace(/\s+/g, ' '))}</span>`).join('')}</div>` : ''}
+    </div>`;
+  }
+  const goals = s.goals.filter(r => r[0]);
+  if (goals.length) html += `<div class="sec">Goals</div><div class="card">${goals.map(r => chanceRow(r[0], r[1], r[2], r[3])).join('')}</div>`;
+  const cc = s.cornersCards.filter(r => r[0]);
+  const pg = s.perGame.filter(r => r[0]);
+  if (cc.length || pg.length) {
+    html += `<div class="sec">Corners and cards</div><div class="card">${cc.map(r => chanceRow(r[0], r[1], r[2], r[3])).join('')}`;
+    html += pg.map(r => {
+      const [a, b] = String(r[1]).split(/\s+v\s+/).map(Number);
+      const tot = (a || 0) + (b || 0) || 1;
+      return `<div class="sc-row"><div class="row between small"><span class="b">${h(r[0])}</span><span class="mute">${h(shortTeam(d.home))} ${h(a)} · ${h(b)} ${h(shortTeam(d.away))}</span></div>
+        <div style="display:flex;height:6px;border-radius:999px;overflow:hidden;margin-top:5px;gap:2px"><i style="flex:${a / tot};background:${teamColour(d.home)}"></i><i style="flex:${b / tot};background:${teamColour(d.away)}"></i></div></div>`;
+    }).join('') + (d.referee ? `<div class="small mute" style="margin-top:10px">Referee: <b>${h(d.referee)}</b>, already included in the card chances.</div>` : '') + '</div>';
+  }
+  const sc = s.scorers.filter(r => r[0]);
+  if (sc.length) html += `<div class="sec">Players to score</div><div class="card"><div class="tiny mute" style="margin-bottom:4px">Chance, then fair odds</div>${sc.map(r => {
+    const p = playerName(r[0]);
+    return `<div class="sc-row"><div class="row between"><span class="b">${h(p.name)} <span class="tiny mute">${h(p.team)}</span>${p.flag ? ` <span class="pill a" style="font-size:10px">${h(p.flag)}</span>` : ''}</span></div>
+      <div class="grid2 small" style="margin-top:4px"><div><span class="mute">Score</span> <b>${h(r[1])}</b> <span class="mute">${h(r[2])}</span></div><div><span class="mute">Score/assist</span> <b>${h(r[3])}</b> <span class="mute">${h(r[4])}</span></div></div></div>`;
+  }).join('')}</div>`;
+  const ca = s.carders.filter(r => r[0]);
+  if (ca.length) html += `<div class="sec">Players to be carded</div><div class="card">${ca.map(r => {
+    const p = playerName(r[0]);
+    return `<div class="sc-row"><div class="row between"><span class="b">${h(p.name)} <span class="tiny mute">${h(p.team)}</span>${p.flag ? ` <span class="pill a" style="font-size:10px">${h(p.flag)}</span>` : ''}</span><span class="small"><b>${h(r[1])}</b> <span class="mute">fair ${h(r[2])}</span></span></div>
+      <div class="tiny mute" style="margin-top:2px">${h(r[3])}</div></div>`;
+  }).join('')}</div>`;
+  if (s.teamNews) {
+    const lines = String(s.teamNews).split('\n').map(x => x.trim()).filter(Boolean);
+    html += `<div class="sec">Team news</div><div class="card">${lines.map(l => {
+      const m = l.match(/^(.*?)\s+\((\w{2,4})\)\s+(Injured|Doubtful|Suspended|Unavailable|Not eligible)?,?\s*(.*)$/i);
+      if (!m) return `<div class="sc-row small">${h(l)}</div>`;
+      const st = m[3] || '';
+      return `<div class="sc-row"><div class="row between"><span class="b">${h(m[1])} <span class="tiny mute">${h(m[2])}</span></span>${st ? `<span class="pill ${/doubt/i.test(st) ? 'a' : 'r'}" style="font-size:11px">${h(st)}</span>` : ''}</div><div class="tiny mute">${h(m[4])}</div></div>`;
+    }).join('')}</div>`;
+  }
+  if (s.note) html += `<div class="tiny mute" style="margin:6px 4px">${h(s.note)}</div>`;
   return html;
 }
 function drawScout(d) {
