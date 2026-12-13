@@ -1,6 +1,6 @@
 # Moving Bet Club off the Google Sheet
 
-Status: plan only, nothing built yet (written 13 December 2026).
+Status: done on 13 December 2026. All five phases are complete; notes on what was built are at the bottom.
 
 Goal: the app becomes the whole product. The Google Sheet stops being used. The app should feel instant: no screen waits on a server.
 
@@ -184,11 +184,38 @@ Each phase leaves the app fully working. Do one phase per session.
 
 ## 9. Progress
 
-- [ ] Phase 0: export and freeze
-- [ ] Phase 1: model engine
-- [ ] Phase 2: local-first app (sheet retired for writes)
-- [ ] Phase 3: analytics in app
-- [ ] Phase 4: retire
+- [x] Phase 0: export and freeze
+- [x] Phase 1: model engine
+- [x] Phase 2: local-first app (sheet retired for writes)
+- [x] Phase 3: analytics in app
+- [x] Phase 4: retire
+
+### What was built (13 Dec 2026)
+
+- **Phase 0.**
+  - The Builder, Acca, Dashboard, Leg tracker, Insights and Trophy formulas were exported and read.
+  - All 24 bets were converted:
+    - 13 in full detail (Builders 9 to 21, Accas 4 and 5)
+    - 11 as results only (older layouts)
+  - The 66 settled suggested legs came across too.
+  - The history went into the hidden App data tab as one gzipped "_import" document. The app unpacks it on first run and saves one document per bet.
+- **Phase 1.** `engine.js`, checked by:
+  - `test/parity.js`: 135 checks against the sheet's own numbers, worst gap 0.6 points. That gap is rounding, because the sheet stores the inputs to 2 decimal places.
+  - `test/settle.js`: all 60 imported legs re-settle exactly as the sheet settled them.
+  - The player model also matched the sheet's scorer tables (Mateta 48%, Bruno 35%, Haaland 56%).
+  - Builders 8 to 15 had leg chances frozen by the pre-December model, so they are compared for information only.
+- **Phase 2.** `local.js`:
+  - Bets live in IndexedDB. Events are stored as structured facts and per-player numbers are derived from them.
+  - The heartbeat only moves forward in time.
+  - Subs keep their shirt numbers.
+  - Backup goes through `saveDocs`/`loadAll`, newest wins.
+- **Phase 3.** `analytics.js` covers Today, Edge check, the suggested-leg tracker and ledger, Insights sections and the Trophy room (cabinet, secrets, badges, weekly quests, seasons, hall of fame, calendar).
+- **Phase 4.**
+  - The script is down to setup, reference data, the bet store, line-ups, FPL and the ratings model.
+  - The sheet's data tabs (Team data, Team calc, Player data, Model ratings, Referees, Squads) still hold the reference data. The existing morning triggers refresh them and the app never shows them.
+  - The Builder and Acca tabs are a frozen record of everything up to 13 Dec 2026.
+- **Possible later work.**
+  - Move the reference-data refresh (Code.gs and the Referees import) into the script as plain JSON, so the sheet can be archived completely.
 
 ### Prompt to start a session
 
