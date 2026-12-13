@@ -178,6 +178,32 @@ details.more[open] summary::after{content:"\2212"}
 .evgrid.more4{grid-template-columns:repeat(5,1fr)}
 .xs td,.xs th{font-size:12.5px}
 .sc-row{padding:9px 0;border-top:1px solid var(--line)}
+.addb{flex:none;width:30px;height:30px;border-radius:50%;border:1.5px solid var(--accent);background:transparent;color:var(--accent);font-size:18px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+.addb.on{background:var(--green);border-color:var(--green);color:#fff;font-size:14px}
+.form5{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:10px 0 6px}
+.fm{background:var(--soft);border-radius:8px;padding:5px 2px;text-align:center}
+.fm.dnp{opacity:.45}
+.fm .o{font-size:10.5px;font-weight:700}.fm .o span{opacity:.55;margin-left:2px}
+.fm .t{min-height:18px;display:flex;justify-content:center;gap:2px;margin:2px 0}
+.fm .t i{font-style:normal;font-size:10px;font-weight:800;border-radius:4px;padding:1px 3px;color:#fff}
+.fm .t i.g{background:var(--green)}.fm .t i.a{background:#2F6FDB}.fm .t i.y{background:#E8B92F;width:8px;height:12px;padding:0}.fm .t i.r{background:#C9302C;width:8px;height:12px;padding:0}
+.fm .m{font-size:10px;opacity:.7}
+.statrow{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;text-align:center;margin-top:4px}
+.statrow b{display:block;font-size:15px}.statrow span{font-size:10px;color:var(--mute)}
+.mks{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.mk{flex:1;min-width:90px;background:var(--soft);border-radius:10px;padding:7px 9px}
+.pitch{background:repeating-linear-gradient(180deg,#1E7A46 0 26px,#22864D 26px 52px);border-radius:12px;padding:10px 4px;display:flex;flex-direction:column;gap:10px;position:relative}
+.prow{display:flex;justify-content:space-around}
+.pp{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:2px;position:relative;width:74px;padding:0;color:#fff}
+.pp .shirt{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;border:2px solid rgba(255,255,255,.85)}
+.pp.mine .shirt{box-shadow:0 0 0 3px #F5C518}
+.pp.off{opacity:.4}
+.pp .nm{font-size:10.5px;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.6);max-width:74px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pp .badge{position:absolute;top:-4px;right:10px;font-size:9px;font-weight:800;border-radius:4px;padding:0 3px;background:#fff;color:#1E7A46}
+.pp .badge.y{background:#E8B92F;width:7px;height:10px;padding:0;right:12px}.pp .badge.r{background:#C9302C;width:7px;height:10px;padding:0;right:12px}
+.slipbar{position:fixed;left:10px;right:10px;bottom:calc(var(--tab) + var(--safeB) + 8px);z-index:25;background:var(--navy);color:#fff;border-radius:14px;padding:10px 12px;display:flex;gap:8px;align-items:center;box-shadow:0 6px 18px rgba(0,0,0,.25);max-width:620px;margin:0 auto}
+.slipbar .btn.ghost{background:rgba(255,255,255,.14);color:#fff}
+a.tl{color:inherit;text-decoration:none;border-bottom:1px dotted currentColor}
 .sc-row:first-child{border-top:0;padding-top:2px}
 .seg button{flex:1;border:0;background:none;padding:9px;border-radius:10px;font-weight:700;font-size:14px;color:var(--mute)}
 .seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
@@ -821,6 +847,7 @@ function drawMatch(d) {
     <div class="row between small mute" style="margin-top:10px"><span>${h(d.money.stake || '-')}${d.money.free ? ' free bet' : ''} at ${h(d.money.odds || '-')}</span><span>Returns <b class="pos">${h(d.money.ret || '-')}</b></span></div>
   </div>`;
 
+  if ((d.heartbeat || []).length >= 2) html += heartbeatHtml(d);
   html += `<div class="sec">Your legs · ${won} of ${legs.length} on track</div><div class="card">` +
     (legs.length ? legs.map(l => `<div class="leg"><div class="n ${legClass(l.status)}">${legIcon(l)}</div><div class="grow"><div class="what">${h(legLine(l))}</div>
       <div class="small mute">${h(l.count)}${l.chanceNow ? ' · ' + h(l.chanceNow) + ' now' : ''}</div></div>${legPill(l.status)}</div>`).join('')
@@ -842,7 +869,7 @@ function drawMatch(d) {
     const logCard = evs.length ? `<div class="card log" style="margin-top:12px">${evs.slice(0, 3).map(evRow).join('')}
       ${evs.length > 3 ? `<details><summary class="tiny b mute" style="cursor:pointer;padding:8px 0">All ${evs.length} entries</summary>${evs.slice(3).map(evRow).join('')}</details>` : ''}
       <div class="tiny mute" style="margin-top:6px">Tap an entry to change its minute or delete it.</div></div>` : '';
-    html += ended ? `<details class="card"><summary>Add or fix an entry</summary>${grid}${logCard}</details>` : grid + logCard;
+    html += ended ? `<details class="card"><summary>Add or fix an entry</summary>${grid}${logCard}</details>` : (noLineup ? '' : pitchHtml(d)) + grid + logCard;
   }
 
   if (legs.length && cs.phase !== 'pre' && !ended) {
@@ -862,6 +889,69 @@ function drawMatch(d) {
   $('#view').innerHTML = html;
   tickClock();
 }
+/* ---------- pitch view: tap a player to log ---------- */
+function onPitch(d, side) {
+  const t = d.lineups[side];
+  const subsOn = t.subs.filter(p => p.name && p.on);
+  const replaced = new Set(subsOn.filter(p => p.forName).map(p => p.forName));
+  const cur = n => { let x = n, guard = 0; while (guard++ < 5) { const s2 = subsOn.find(p => p.forName === x); if (!s2) break; x = s2.name; } return x; };
+  const info = n => t.starters.concat(t.subs).find(p => p.name === n) || { name: n };
+  const shape = d.shape && d.shape[side] && d.shape[side].rows ? d.shape[side] : null;
+  let rows;
+  if (shape) rows = shape.rows.map(r => r.map(p => ({ start: p.name, num: p.num })));
+  else {
+    const xi = t.starters.filter(p => p.name).map(p => ({ start: p.name, num: '' }));
+    rows = [xi.slice(0, 1), xi.slice(1, 5), xi.slice(5, 9), xi.slice(9)].filter(r => r.length);
+  }
+  return { rows: rows.map(r => r.map(x => { const now = cur(x.start), i = info(now); return { name: now, num: now === x.start ? x.num : '', sub: now !== x.start, g: Number(i.g ? String(i.g).split(',').length : 0), y: !!i.yc, r: !!i.rc }; })), approx: !shape, formation: shape ? d.shape[side].formation : '' };
+}
+function pitchHtml(d) {
+  M.pside = M.pside || 'h';
+  const side = M.pside === 'h' ? 'home' : 'away', team = M.pside === 'h' ? d.home : d.away;
+  const P = onPitch(d, side), mine = legNames(), col = teamColour(team), ink = inkOn(col);
+  const rows = P.rows.slice().reverse();
+  return `<div class="card" style="padding:10px">
+    <div class="seg" style="margin-bottom:8px"><button class="${M.pside === 'h' ? 'on' : ''}" data-act="pSide" data-v="h">${h(shortTeam(d.home))}</button><button class="${M.pside === 'a' ? 'on' : ''}" data-act="pSide" data-v="a">${h(shortTeam(d.away))}</button></div>
+    <div class="pitch">${rows.map(r => `<div class="prow">${r.map(p => `<button class="pp ${mine.has(p.name) ? 'mine' : ''} ${p.r ? 'off' : ''}" data-act="pTap" data-n="${h(p.name)}" data-side="${M.pside}">
+      <span class="shirt" style="background:${col};color:${ink}">${h(p.num || '')}</span>
+      ${p.g ? `<span class="badge g">${p.g > 1 ? p.g : ''}G</span>` : ''}${p.r ? '<span class="badge r"></span>' : p.y ? '<span class="badge y"></span>' : ''}
+      <span class="nm">${h(surname(p.name))}</span></button>`).join('')}</div>`).join('')}</div>
+    <div class="tiny mute" style="margin-top:6px">Tap a player to log a goal, card, shot or sub.${P.approx ? ' Positions are approximate: use Get line-ups for the real shape.' : P.formation ? ' ' + h(P.formation) + '.' : ''}</div></div>`;
+}
+A.pSide = el => { M.pside = el.dataset.v; drawMatch(M.d); };
+A.pTap = el => {
+  const n = el.dataset.n, side = el.dataset.side;
+  Object.assign(EV, { side, player: null, assist: null, off: null, on: null, minute: clockState(M.d).minute || '' });
+  const b = (k, l, cls) => `<button class="btn wide ${cls || 'ghost'}" style="margin-bottom:8px" data-act="pAct" data-k="${k}" data-n="${h(n)}">${l}</button>`;
+  openSheet(`<h2>${h(n)}</h2><div class="small mute" style="margin-bottom:12px">${h(side === 'h' ? M.d.home : M.d.away)}</div>
+    <div class="grid2">${b('goal', 'Goal', '')}${b('card', 'Yellow card')}${b('sot', 'Shot on target')}${b('sub', 'Subbed off')}${b('red', 'Red card')}</div>
+    <button class="btn wide ghost" data-act="closeSheet">Cancel</button>`);
+};
+A.pAct = el => {
+  const k = el.dataset.k, n = el.dataset.n;
+  EV.kind = k;
+  if (k === 'sub') EV.off = n; else EV.player = n;
+  buzz(12);
+  evStep();
+};
+function heartbeatHtml(d) {
+  const hb = d.heartbeat, need = pct(d.money.implied);
+  const top = Math.min(100, Math.max(10, need || 0, ...hb.map(p => p[1])) * 1.2);
+  const W = 320, H = 120, x = m => 8 + Math.min(98, m) * (W - 16) / 98, y = v => 6 + (top - Math.min(v, top)) * (H - 20) / top;
+  const path = hb.map((p, i) => (i ? 'L' : 'M') + x(p[0]).toFixed(1) + ' ' + y(p[1]).toFixed(1)).join(' ');
+  const evs = (d.events || []).map(e => { const m = parseInt(String(e.desc), 10); const k = /Goal|Own goal/.test(e.desc) ? 'g' : /Red/.test(e.desc) ? 'r' : /Yellow/.test(e.desc) ? 'y' : ''; return k && m ? { m, k } : null; }).filter(Boolean);
+  const last = hb[hb.length - 1];
+  return `<div class="card"><div class="row between"><span class="b">The bet's heartbeat</span><span class="small mute">now ${last[1].toFixed(1)}%</span></div>
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;margin-top:6px" role="img" aria-label="Chance the bet comes in through the match">
+      <line x1="${x(45)}" x2="${x(45)}" y1="4" y2="${H - 14}" stroke="currentColor" stroke-opacity=".15"/>
+      ${need !== null ? `<line x1="8" x2="${W - 8}" y1="${y(need)}" y2="${y(need)}" stroke="#D9A441" stroke-dasharray="4 3" stroke-width="1.2"/><text x="${W - 10}" y="${y(need) - 3}" font-size="8.5" text-anchor="end" fill="#B88A10">odds needed ${need.toFixed(0)}%</text>` : ''}
+      <path d="${path} L ${x(last[0]).toFixed(1)} ${y(0)} L ${x(hb[0][0]).toFixed(1)} ${y(0)} Z" fill="var(--green)" fill-opacity=".12"/>
+      <path d="${path}" fill="none" stroke="var(--green)" stroke-width="2.2"/>
+      ${evs.map(e => `<circle cx="${x(e.m)}" cy="${H - 9}" r="3.4" fill="${e.k === 'g' ? 'var(--ink)' : e.k === 'r' ? '#C9302C' : '#E8B92F'}"/>`).join('')}
+      <text x="8" y="${H - 1}" font-size="8.5" fill="currentColor" opacity=".55">0'</text><text x="${x(45)}" y="${H - 1}" font-size="8.5" text-anchor="middle" fill="currentColor" opacity=".55">HT</text><text x="${W - 8}" y="${H - 1}" font-size="8.5" text-anchor="end" fill="currentColor" opacity=".55">90'</text>
+    </svg><div class="tiny mute">Dots along the bottom: goals (dark), yellows and reds.</div></div>`;
+}
+
 /* Plain-English reviews once everything has settled. They return HTML lines, or null while still running. */
 function accaReview(d) {
   const fx = d.fixtures.filter(f => f.pick);
@@ -1237,6 +1327,7 @@ function betNav(d, cur) {
   return `<nav class="subnav">${items.map(([k, l]) => `<a class="${k === cur ? 'on' : ''}" href="#${k}/${t}">${l}</a>`).join('')}</nav>`;
 }
 function viewScout(tab) {
+  if (B.draftTab !== tab) { B.draft = null; B.dirty = false; }
   B.tab = tab;
   R.routeKey = 'b:' + tab;
   setTitle(tab, true);
@@ -1244,9 +1335,28 @@ function viewScout(tab) {
 }
 /* Scouting laid out for a phone: plain rows with a chance bar, fair odds and the read, instead of wide tables. */
 function readClass(r) { r = String(r || '').toLowerCase(); return /strong|likely/.test(r) ? 'pos' : /even/.test(r) ? '' : /outside|long/.test(r) ? 'mute' : ''; }
-function chanceRow(label, chance, fair, read, sub) {
+function addBtn(leg) {
+  if (!leg) return '';
+  const on = B.draft && B.draft.legs.some(l => l.type === leg.type && l.pick === leg.pick && String(l.line || '') === String(leg.line || ''));
+  return `<button class="addb ${on ? 'on' : ''}" data-act="scAdd" data-leg="${h(JSON.stringify(leg))}" aria-label="${on ? 'In your bet' : 'Add to bet'}">${on ? '&#10003;' : '+'}</button>`;
+}
+function marketLeg(label, d) {
+  const L = String(label || ''), lc = L.toLowerCase();
+  let m;
+  if ((m = L.match(/^(Over|Under) ([\d.]+) goals/i))) return { type: 'Total goals', pick: m[1], line: m[2] };
+  if ((m = L.match(/^(Over|Under) ([\d.]+) corners/i))) return { type: 'Total corners', pick: m[1], line: m[2] };
+  if ((m = L.match(/^(Over|Under) ([\d.]+) cards/i))) return { type: 'Total cards', pick: m[1], line: m[2] };
+  if (/^both teams score/i.test(L)) return { type: 'Both teams score', pick: 'Yes', line: '' };
+  if ((m = L.match(/^Most corners: (.+)$/i))) return { type: 'Most corners', pick: m[1], line: '' };
+  if ((m = L.match(/^Most cards: (.+)$/i))) return { type: 'Most cards', pick: m[1], line: '' };
+  if ((m = L.match(/^(.+) to score$/i))) return { type: 'Team goals', pick: m[1], line: '0.5' };
+  if (lc === 'draw') return { type: 'Match result', pick: 'Draw', line: '' };
+  if ((m = L.match(/^(.+) win$/i))) return { type: 'Match result', pick: m[1], line: '' };
+  return null;
+}
+function chanceRow(label, chance, fair, read, sub, leg) {
   const p = pct(chance);
-  return `<div class="sc-row"><div class="row between"><span class="b">${h(label)}</span><span class="small"><b>${h(chance)}</b>${fair ? ` <span class="mute">· fair ${h(fair)}</span>` : ''}</span></div>
+  return `<div class="sc-row"><div class="row between" style="gap:8px"><span class="b grow">${h(label)}</span><span class="small"><b>${h(chance)}</b>${fair ? ` <span class="mute">· fair ${h(fair)}</span>` : ''}</span>${addBtn(leg)}</div>
     <div class="bar" style="margin:5px 0 3px;height:6px"><i style="width:${p || 0}%;background:${p >= 65 ? 'var(--green)' : p >= 45 ? 'var(--amber)' : 'var(--grey,#8C99AD)'}"></i></div>
     ${read || sub ? `<div class="row between tiny"><span class="mute">${h(sub || '')}</span><span class="b ${readClass(read)}">${h(read || '')}</span></div>` : ''}</div>`;
 }
@@ -1264,16 +1374,17 @@ function scoutingHtml(d) {
       <div class="row between b" style="font-size:15px"><span>${h(shortTeam(d.home))} ${h(res[0][1])}</span><span class="mute" style="font-weight:600">Draw ${h(res[1][1])}</span><span>${h(res[2][1])} ${h(shortTeam(d.away))}</span></div>
       <div style="display:flex;height:10px;border-radius:999px;overflow:hidden;margin:8px 0 6px;gap:2px"><i style="flex:${pH};background:${teamColour(d.home)}"></i><i style="flex:${pD};background:var(--line)"></i><i style="flex:${pA};background:${teamColour(d.away)}"></i></div>
       <div class="row between tiny mute"><span>fair ${h(res[0][2])}</span><span>fair ${h(res[1][2])}</span><span>fair ${h(res[2][2])}</span></div>
+      <div class="row between" style="margin-top:8px;gap:6px">${[[d.home, res[0]], ['Draw', res[1]], [d.away, res[2]]].map(([pk]) => `<span class="row small" style="gap:6px">${addBtn({ type: 'Match result', pick: pk, line: '' })}<span class="mute">${h(pk === 'Draw' ? 'Draw' : shortTeam(pk))}</span></span>`).join('')}</div>
       ${s.expected ? `<div class="small" style="margin-top:12px"><span class="mute">Expected score</span> <b>${h(String(s.expected).replace(/\s+/g, ' '))}</b></div>` : ''}
       ${s.likeliest ? `<div class="chips" style="margin-top:8px">${String(s.likeliest).split(/\s{3,}/).filter(Boolean).map(x => `<span class="chip" style="font-weight:600">${h(x.replace(/\s+/g, ' '))}</span>`).join('')}</div>` : ''}
     </div>`;
   }
   const goals = s.goals.filter(r => r[0]);
-  if (goals.length) html += `<div class="sec">Goals</div><div class="card">${goals.map(r => chanceRow(r[0], r[1], r[2], r[3])).join('')}</div>`;
+  if (goals.length) html += `<div class="sec">Goals</div><div class="card">${goals.map(r => chanceRow(r[0], r[1], r[2], r[3], '', marketLeg(r[0], d))).join('')}</div>`;
   const cc = s.cornersCards.filter(r => r[0]);
   const pg = s.perGame.filter(r => r[0]);
   if (cc.length || pg.length) {
-    html += `<div class="sec">Corners and cards</div><div class="card">${cc.map(r => chanceRow(r[0], r[1], r[2], r[3])).join('')}`;
+    html += `<div class="sec">Corners and cards</div><div class="card">${cc.map(r => chanceRow(r[0], r[1], r[2], r[3], '', marketLeg(r[0], d))).join('')}`;
     html += pg.map(r => {
       const [a, b] = String(r[1]).split(/\s+v\s+/).map(Number);
       const tot = (a || 0) + (b || 0) || 1;
@@ -1281,18 +1392,7 @@ function scoutingHtml(d) {
         <div style="display:flex;height:6px;border-radius:999px;overflow:hidden;margin-top:5px;gap:2px"><i style="flex:${a / tot};background:${teamColour(d.home)}"></i><i style="flex:${b / tot};background:${teamColour(d.away)}"></i></div></div>`;
     }).join('') + (d.referee ? `<div class="small mute" style="margin-top:10px">Referee: <b>${h(d.referee)}</b>, already included in the card chances.</div>` : '') + '</div>';
   }
-  const sc = s.scorers.filter(r => r[0]);
-  if (sc.length) html += `<div class="sec">Players to score</div><div class="card"><div class="tiny mute" style="margin-bottom:4px">Chance, then fair odds</div>${sc.map(r => {
-    const p = playerName(r[0]);
-    return `<div class="sc-row"><div class="row between"><span class="b">${h(p.name)} <span class="tiny mute">${h(p.team)}</span>${p.flag ? ` <span class="pill a" style="font-size:10px">${h(p.flag)}</span>` : ''}</span></div>
-      <div class="grid2 small" style="margin-top:4px"><div><span class="mute">Score</span> <b>${h(r[1])}</b> <span class="mute">${h(r[2])}</span></div><div><span class="mute">Score/assist</span> <b>${h(r[3])}</b> <span class="mute">${h(r[4])}</span></div></div></div>`;
-  }).join('')}</div>`;
-  const ca = s.carders.filter(r => r[0]);
-  if (ca.length) html += `<div class="sec">Players to be carded</div><div class="card">${ca.map(r => {
-    const p = playerName(r[0]);
-    return `<div class="sc-row"><div class="row between"><span class="b">${h(p.name)} <span class="tiny mute">${h(p.team)}</span>${p.flag ? ` <span class="pill a" style="font-size:10px">${h(p.flag)}</span>` : ''}</span><span class="small"><b>${h(r[1])}</b> <span class="mute">fair ${h(r[2])}</span></span></div>
-      <div class="tiny mute" style="margin-top:2px">${h(r[3])}</div></div>`;
-  }).join('')}</div>`;
+  html += `<div class="sec">Players</div><div id="scPlayers">${skeleton(3)}</div>`;
   if (s.teamNews) {
     const lines = String(s.teamNews).split('\n').map(x => x.trim()).filter(Boolean);
     html += `<div class="sec">Team news</div><div class="card">${lines.map(l => {
@@ -1306,15 +1406,108 @@ function scoutingHtml(d) {
   return html;
 }
 function drawScout(d) {
-  let html = `<div class="card"><div class="b" style="font-size:17px">${h(d.home)} v ${h(d.away)}</div><div class="small mute">${h(d.kickoffText)}${d.referee ? ' · Referee ' + h(d.referee) : ''}</div></div>` + scoutingHtml(d);
+  B.d = d; if (!B.draft || B.draftTab !== d.tab) { B.draft = draftFrom(d); B.dirty = false; B.draftTab = d.tab; }
+  let html = `<div class="card"><div class="b" style="font-size:17px">${teamLink(d.home)} v ${teamLink(d.away)}</div><div class="small mute">${h(d.kickoffText)}${d.referee ? ' · Referee ' + h(d.referee) : ''}</div></div>` + scoutingHtml(d);
   html = betNav(d, 'sc') + html;
-  $('#view').innerHTML = html;
+  $('#view').innerHTML = html + '<div style="height:74px"></div>' + slipBar(d);
+  loadPlayers(d);
 }
+/* ---------- player cards ---------- */
+const PL = { f: 'goal' };
+function scoutPlayers(d) {
+  const s = d.scouting, list = {};
+  s.scorers.filter(r => r[0]).forEach(r => { const p = playerName(r[0]); list[p.name] = Object.assign(list[p.name] || { name: p.name, team: p.team, flag: p.flag }, { score: r[1], scoreFair: r[2], sa: r[3], saFair: r[4] }); });
+  s.carders.filter(r => r[0]).forEach(r => { const p = playerName(r[0]); list[p.name] = Object.assign(list[p.name] || { name: p.name, team: p.team, flag: p.flag }, { card: r[1], cardFair: r[2], record: r[3] }); });
+  d.legs.filter(l => PLAYER_TYPES.includes(l.type) && l.pick).forEach(l => { list[l.pick] = list[l.pick] || { name: l.pick, team: '' }; list[l.pick].inBet = true; });
+  if (B.draft) B.draft.legs.filter(l => PLAYER_TYPES.includes(l.type)).forEach(l => { list[l.pick] = list[l.pick] || { name: l.pick, team: '' }; list[l.pick].inBet = true; });
+  return Object.values(list);
+}
+async function loadPlayers(d) {
+  const ps = scoutPlayers(d), key = 'pl:' + d.tab;
+  const paint = stats => { const box = $('#scPlayers'); if (box && B.d && B.d.tab === d.tab) box.innerHTML = playersHtml(ps, stats || {}); };
+  const c = cache.get(key); paint(c ? c.v : null);
+  try { const st = await api('players', { names: ps.map(p => p.name) }); cache.set(key, st); paint(st); } catch (e) { if (!c) paint({}); }
+}
+A.plFilter = el => { PL.f = el.dataset.v; const c = cache.get('pl:' + B.d.tab); $('#scPlayers').innerHTML = playersHtml(scoutPlayers(B.d), c ? c.v : {}); };
+function formStrip(form) {
+  if (!form || !form.length) return '';
+  return `<div class="form5">${form.map(f => {
+    const tags = (f.g ? `<i class="g">${f.g > 1 ? f.g : ''}G</i>` : '') + (f.a ? `<i class="a">${f.a > 1 ? f.a : ''}A</i>` : '') + (f.y ? '<i class="y"></i>' : '') + (f.r ? '<i class="r"></i>' : '');
+    return `<div class="fm ${f.min ? '' : 'dnp'}"><div class="o">${h(f.opp)}<span>${f.home ? 'H' : 'A'}</span></div><div class="t">${tags || (f.min ? '<span class="mute">-</span>' : '')}</div><div class="m">${f.min ? f.min + "'" : 'DNP'}</div></div>`;
+  }).join('')}</div>`;
+}
+function playersHtml(ps, stats) {
+  const f = PL.f;
+  let list = ps.slice();
+  if (f === 'goal') list = list.filter(p => p.score).sort((a, b) => (pct(b.sa) || 0) - (pct(a.sa) || 0));
+  if (f === 'card') list = list.filter(p => p.card).sort((a, b) => (pct(b.card) || 0) - (pct(a.card) || 0));
+  if (f === 'bet') list = list.filter(p => p.inBet);
+  const chips = `<div class="seg" style="margin-bottom:10px">${[['goal', 'Goal threats'], ['card', 'Card risks'], ['bet', 'In your bet']].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" data-act="plFilter" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if (!list.length) return chips + '<div class="card small mute">Nobody here yet.</div>';
+  return chips + list.map(p => playerCard(p, stats[p.name])).join('');
+}
+function playerCard(p, st) {
+  st = st || {};
+  const mpg = st.apps ? Math.round(st.mins / st.apps) : null;
+  const status = st.status && st.status !== 'Available' ? `<span class="pill ${/doubt/i.test(st.status) ? 'a' : 'r'}" style="font-size:10px">${h(st.status)}${st.chance && st.chance !== '0%' ? ' ' + h(st.chance) : ''}</span>` : (p.flag ? `<span class="pill a" style="font-size:10px">${h(p.flag)}</span>` : '');
+  const xgDiff = st.apps ? st.goals - st.xg : null;
+  const mk = (label, ch, fair, leg) => ch ? `<div class="mk"><div class="tiny mute">${label}</div><div class="row" style="gap:6px;align-items:center"><b>${h(ch)}</b><span class="tiny mute">${h(fair || '')}</span>${addBtn(leg)}</div></div>` : '';
+  return `<div class="card pc">
+    <div class="row between" style="gap:8px"><div class="grow" data-act="plOpen" data-n="${h(p.name)}" style="cursor:pointer"><div class="b" style="font-size:16px">${h(p.name)} ${p.inBet ? '<span class="dot" title="In your bet"></span>' : ''}</div>
+      <div class="tiny mute">${h(st.team || p.team || '')}${st.pos ? ' · ' + h(st.pos) : ''}${st.apps ? ` · ${st.starts} starts in ${st.apps} · ${mpg} min a game` : ''}</div></div>${status}</div>
+    ${formStrip(st.form)}
+    ${st.apps ? `<div class="statrow"><div><b>${st.goals}</b><span>goals</span></div><div><b>${st.xg.toFixed(1)}</b><span>xG</span></div><div><b>${st.assists}</b><span>assists</span></div><div><b>${Math.round(100 * st.gamesGA / st.apps)}%</b><span>scored/assisted</span></div><div><b>${Math.round(100 * st.gamesBooked / st.apps)}%</b><span>booked</span></div></div>
+      ${xgDiff !== null && Math.abs(xgDiff) >= 1 ? `<div class="tiny ${xgDiff > 0 ? 'warn' : 'pos'}" style="margin-top:4px">${xgDiff > 0 ? 'Scoring ' + xgDiff.toFixed(1) + ' above his xG: may cool off' : 'Scoring ' + (-xgDiff).toFixed(1) + ' below his xG: chances are coming'}</div>` : ''}` : ''}
+    <div class="mks">${mk('Score', p.score, p.scoreFair, { type: 'Anytime scorer', pick: p.name, line: '', ch: p.score })}${mk('Score or assist', p.sa, p.saFair, { type: 'To score or assist', pick: p.name, line: '', ch: p.sa })}${mk('Booked', p.card, p.cardFair, { type: 'To be carded', pick: p.name, line: '', ch: p.card })}</div>
+    ${p.record ? `<div class="tiny mute" style="margin-top:4px">${h(p.record)}</div>` : ''}
+  </div>`;
+}
+A.plOpen = el => {
+  const n = el.dataset.n, c = cache.get('pl:' + (B.d && B.d.tab)), st = c && c.v[n];
+  const p = scoutPlayers(B.d).find(x => x.name === n) || { name: n };
+  if (!st) return toast('Stats still loading');
+  const rows = [['Appearances', st.apps], ['Starts', st.starts], ['Minutes', st.mins], ['Goals', st.goals + ' (xG ' + st.xg.toFixed(2) + ')'], ['Assists', st.assists + ' (xA ' + st.xa.toFixed(2) + ')'], ['Scored in', st.gamesScored + ' of ' + st.apps], ['Scored or assisted in', st.gamesGA + ' of ' + st.apps], ['Booked in', st.gamesBooked + ' of ' + st.apps], ['Yellows / reds', st.yellows + ' / ' + st.reds], ['Goals per 90', st.mins ? (90 * st.goals / st.mins).toFixed(2) : '-'], ['xG per 90', st.mins ? (90 * st.xg / st.mins).toFixed(2) : '-']];
+  openSheet(`<h2>${h(n)}</h2><div class="small mute">${h(st.team)} · ${h(st.pos)} · ${h(st.status)}${st.news ? ': ' + h(st.news) : ''}</div>
+    ${formStrip(st.form)}
+    ${(st.form || []).length ? `<table class="t xs" style="margin-top:6px"><tr><th>Game</th><th class="r">Min</th><th class="r">G</th><th class="r">A</th><th class="r">xG</th><th class="r">Card</th></tr>${st.form.slice().reverse().map(f => `<tr><td>${h(f.opp)} (${f.home ? 'H' : 'A'})</td><td class="r">${f.min}</td><td class="r">${f.g || ''}</td><td class="r">${f.a || ''}</td><td class="r">${f.xg ? f.xg.toFixed(2) : ''}</td><td class="r">${f.r ? 'Red' : f.y ? 'Yellow' : ''}</td></tr>`).join('')}</table>` : ''}
+    <table class="t" style="margin-top:10px">${rows.map(r => `<tr><td class="mute">${r[0]}</td><td class="r b">${h(r[1])}</td></tr>`).join('')}</table>
+    <div class="mks" style="margin-top:10px">${['score', 'sa', 'card'].filter(k => p[k]).map(k => `<div class="mk"><div class="tiny mute">${{ score: 'Score', sa: 'Score or assist', card: 'Booked' }[k]}</div><b>${h(p[k])}</b> <span class="tiny mute">${h(p[k + 'Fair'] || p[k === 'sa' ? 'saFair' : k + 'Fair'] || '')}</span></div>`).join('')}</div>
+    <div style="height:12px"></div><button class="btn wide ghost" data-act="closeSheet">Close</button>`);
+};
+
+/* ---------- adding legs from scouting, and the slip bar ---------- */
+A.scAdd = el => {
+  if (!B.draft) return;
+  const leg = JSON.parse(el.dataset.leg);
+  const i = B.draft.legs.findIndex(l => l.type === leg.type && l.pick === leg.pick && String(l.line || '') === String(leg.line || ''));
+  if (i >= 0) { B.draft.legs.splice(i, 1); toast('Removed from your bet'); }
+  else {
+    if (B.draft.legs.length >= 10) return toast('Ten legs is the most a builder holds');
+    B.draft.legs.push({ type: leg.type, pick: leg.pick, line: leg.line || '', superSub: PLAYER_TYPES.includes(leg.type), model: leg.ch || '', season: '' });
+    buzz(15); toast('Added: ' + legLine({ type: leg.type, pick: leg.pick, line: leg.line, superSub: PLAYER_TYPES.includes(leg.type) }));
+  }
+  B.dirty = true;
+  el.classList.toggle('on', i < 0); el.innerHTML = i < 0 ? '&#10003;' : '+';
+  const bar = $('#slipBar'); if (bar) bar.outerHTML = slipBar(B.d);
+};
+function slipBar(d) {
+  if (!B.draft || /^Acca /.test(d.tab)) return '';
+  const n = B.draft.legs.length;
+  const known = B.draft.legs.map(l => pct(l.model)).filter(x => x !== null);
+  const naive = known.length === n && n ? known.reduce((a, x) => a * x / 100, 1) * 100 : null;
+  const f = fracToNum(B.draft.odds), be = f !== null ? 100 / (f + 1) : null;
+  const ch = B.dirty ? (naive !== null ? '~' + naive.toFixed(1) + '%' : '-') : (d.money.modelLinked || '-');
+  return `<div class="slipbar" id="slipBar"><div class="grow"><div class="b">${n} leg${n === 1 ? '' : 's'}${B.draft.odds ? ' · ' + h(B.draft.odds) : ''}</div>
+    <div class="tiny" style="opacity:.8">Model ${h(ch)}${be !== null ? ' · odds need ' + be.toFixed(1) + '%' : ''}${B.dirty ? ' · not saved' : ''}</div></div>
+    ${B.dirty ? '<button class="btn sm green" data-act="saveSlip">Save</button>' : ''}<a class="btn sm ghost" href="#b/${encodeURIComponent(d.tab)}">Bet</a></div>`;
+}
+function buzz(ms) { try { if (localStorage.getItem('bc_haptics') !== 'off' && navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+function teamLink(n) { return n ? `<a class="tl" href="#team/${encodeURIComponent(n)}">${h(n)}</a>` : ''; }
 
 /* ================= builder: scouting and slip ================= */
 const B = {};
 function viewBuilder(tab) {
-  B.tab = tab; B.draft = null;
+  B.tab = tab; if (B.draftTab !== tab || !B.dirty) B.draft = null; B.draftTab = tab;
   R.routeKey = 'b:' + tab;
   setTitle(tab, true);
   load(R.routeKey, 'builder', { tab }, d => { if (!B.dirty) { B.draft = null; } drawBuilder(d); });
@@ -1423,7 +1616,7 @@ A.delLeg = el => { B.draft.legs.splice(Number(el.dataset.i), 1); B.dirty = true;
 A.addSug = el => {
   const x = B.d.scouting.suggested[Number(el.dataset.i)];
   if (B.draft.legs.length >= 10) return toast('Ten legs is the most the sheet takes');
-  B.draft.legs.push({ type: x.type, pick: x.pick, line: x.line, superSub: false });
+  B.draft.legs.push({ type: x.type, pick: x.pick, line: x.line, superSub: PLAYER_TYPES.includes(x.type) });
   B.dirty = true; drawBuilder(B.d); toast('Added. Save when you are done.');
 };
 A.editLeg = el => {
@@ -1473,7 +1666,7 @@ A.saveSlip = el => busy(el, async () => {
   await api('legs', { tab: B.tab, legs: dr.legs.map(l => ({ type: l.type, pick: l.pick, line: l.line, superSub: l.superSub })), stake: dr.stake, odds: dr.odds.trim(), ghost: dr.ghost, free: dr.free, ...(dr.referee !== null ? { referee: dr.referee } : {}) });
   B.dirty = false; B.draft = null;
   toast('Saved. The sheet is rating your legs.');
-  await load('b:' + B.tab, 'builder', { tab: B.tab }, drawBuilder, { quiet: true, noCache: true });
+  await load('b:' + B.tab, 'builder', { tab: B.tab }, R.route === 'sc' ? drawScout : drawBuilder, { quiet: true, noCache: true });
 });
 
 /* ================= lineups ================= */
@@ -1503,12 +1696,57 @@ function drawLineup(d) {
   const list = squad.slice().sort((a, b) => order(a) - order(b) || (tagOf(a) === 'xi' ? sel.xi.indexOf(a) - sel.xi.indexOf(b) : tagOf(a) === 'bench' ? sel.subs.indexOf(a) - sel.subs.indexOf(b) : 0));
   const mine = new Set(d.legs.filter(l => PLAYER_TYPES.includes(l.type)).map(l => l.pick));
   $('#view').innerHTML = betNav(d, 'lineup') + `
+    <div class="card row between" style="gap:10px"><div><div class="b">Team news in?</div><div class="small mute">Line-ups come out about an hour before kick-off.</div></div><button class="btn" data-act="luFetch">Get line-ups</button></div>
     <div class="seg"><button class="${LU.side === 'home' ? 'on' : ''}" data-act="luSide" data-v="home">${h(shortTeam(d.home))}</button><button class="${LU.side === 'away' ? 'on' : ''}" data-act="luSide" data-v="away">${h(shortTeam(d.away))}</button></div>
     <div class="row between" style="margin:0 4px 8px"><span class="small"><b class="${sel.xi.length === 11 ? 'pos' : ''}">XI ${sel.xi.length}/11</b> · <b>Bench ${sel.subs.length}/9</b></span><span class="tiny mute">Tap: XI, bench, out</span></div>
     <div class="card flat">${list.map(n => { const t = tagOf(n); return `<div class="player" data-act="luTap" data-n="${h(n)}" style="cursor:pointer"><span class="tag ${t}">${t === 'xi' ? 'XI' : t === 'bench' ? 'BENCH' : '-'}</span><span class="grow">${h(n)}${mine.has(n) ? '<span class="dot" title="In your bet"></span>' : ''}</span></div>`; }).join('') || '<div class="player mute">No squad list for this team in the sheet</div>'}</div>
     <div style="position:sticky;bottom:calc(var(--tab) + var(--safeB) + 10px)"><button class="btn wide ${LU.dirty ? 'green' : 'ghost'}" data-act="luSave">${LU.dirty ? 'Save lineups to sheet' : 'Saved'}</button></div>`;
 }
 A.luSide = el => { LU.side = el.dataset.v; drawLineup(LU.d); };
+/* Pulls the announced line-ups (Premier League feed first, ESPN if that fails), then shows them to check before saving. */
+A.luFetch = el => busy(el, async () => {
+  const r = await api('fetchLineups', { tab: LU.tab });
+  if (!r.announced) return openSheet(`<h2>Not out yet</h2><div class="small">${h(r.note)}</div><div style="height:12px"></div><button class="btn wide ghost" data-act="closeSheet">OK</button>`);
+  LU.fetched = r;
+  luPreview();
+});
+function luPreview() {
+  const r = LU.fetched, d = LU.d;
+  const row = (side, key, p, i) => {
+    const sel = p.name ? `<span class="b">${h(p.name)}</span>${bcNormJs(p.raw) !== bcNormJs(p.name) ? ` <span class="tiny mute">(${h(p.raw)})</span>` : ''}`
+      : `<select class="in" style="padding:6px 8px;font-size:14px" data-lu-pick="${side}|${key}|${i}"><option value="">${h(p.raw)}: pick the player</option>${(p.options.length ? p.options : []).concat(r[side].squad.filter(n => !p.options.includes(n))).map(n => `<option value="${h(n)}">${h(n)}</option>`).join('')}</select>`;
+    return `<div class="row" style="gap:8px;padding:5px 0;border-top:1px solid var(--line)"><span class="tiny mute" style="min-width:20px;text-align:right">${h(p.num || '')}</span><span class="grow">${sel}</span>${p.name ? '<span class="pos b">&#10003;</span>' : '<span class="warn b">?</span>'}</div>`;
+  };
+  const block = side => {
+    const t = r[side], flat = t.rows.flat();
+    const miss = flat.concat(t.subs).filter(p => !p.name).length;
+    return `<div class="sec" style="margin-top:12px">${h(side === 'home' ? d.home : d.away)} <span class="small mute" style="font-family:inherit">${h(t.formation || '')}</span></div>
+      ${miss ? `<div class="note small">${miss} name${miss > 1 ? 's' : ''} to pick by hand.</div>` : ''}
+      <div class="tiny b mute">STARTING XI</div>${flat.map((p, i) => row(side, 'xi', p, i)).join('')}
+      <div class="tiny b mute" style="margin-top:8px">BENCH</div>${t.subs.map((p, i) => row(side, 'subs', p, i)).join('')}`;
+  };
+  openSheet(`<h2>Line-ups from ${h(r.source)}</h2><div class="small mute">Check the names, then save. Ticked names matched your squad list.</div>
+    ${block('home')}${block('away')}
+    <div style="height:14px"></div><button class="btn wide green" data-act="luUse">Use these line-ups</button>
+    <div style="height:8px"></div><button class="btn wide ghost" data-act="closeSheet">Cancel</button>`);
+}
+function bcNormJs(x) { return String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+document.addEventListener('change', e => {
+  const k = e.target.dataset && e.target.dataset.luPick; if (!k || !LU.fetched) return;
+  const [side, key, i] = k.split('|'), t = LU.fetched[side];
+  const list = key === 'xi' ? t.rows.flat() : t.subs;
+  list[Number(i)].name = e.target.value;
+});
+A.luUse = el => busy(el, async () => {
+  const r = LU.fetched;
+  const missing = ['home', 'away'].some(s => r[s].rows.flat().concat(r[s].subs).some(p => !p.name));
+  if (missing && !el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Some names are not picked. Tap again to save the rest'; return; }
+  const pack = s => ({ xi: r[s].rows.flat().map(p => p.name).filter(Boolean), subs: r[s].subs.map(p => p.name).filter(Boolean) });
+  const shape = s => ({ formation: r[s].formation, rows: r[s].rows.map(row => row.map(p => ({ name: p.name, num: p.num, captain: !!p.captain }))) });
+  await api('lineup', { tab: LU.tab, home: pack('home'), away: pack('away'), shape: { home: shape('home'), away: shape('away'), source: r.source } });
+  closeSheet(); LU.dirty = false; LU.sel = null; LU.fetched = null; toast('Line-ups saved from ' + r.source);
+  await load('b:' + LU.tab, 'builder', { tab: LU.tab }, drawLineup, { quiet: true, noCache: true });
+});
 A.luTap = el => {
   const n = el.dataset.n, sel = LU.sel[LU.side];
   if (sel.xi.includes(n)) { sel.xi.splice(sel.xi.indexOf(n), 1); if (sel.subs.length < 9) sel.subs.push(n); }

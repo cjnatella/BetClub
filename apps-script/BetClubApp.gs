@@ -58,6 +58,10 @@ var BC_READ = {
   trophy: bcTrophy_,
   ratings: bcRatings_,
   referees: bcReferees_,
+  fetchLineups: bcFetchLineups_,
+  players: bcPlayers_,
+  team: bcTeam_,
+  playerIndex: bcPlayerIndex_,
   insights: function () {
     var sh = SpreadsheetApp.getActive().getSheetByName('Insights');
     if (!sh) return { rows: [] };
@@ -71,6 +75,8 @@ var BC_WRITE = {
   event: bcEvent_,
   undo: bcUndo_,
   editEvent: bcEditEvent_,
+  stakeLimit: bcStakeLimit_,
+  deleteDraft: bcDeleteDraft_,
   clock: bcClock_,
   legs: bcLegs_,
   lineup: bcLineup_,
@@ -200,7 +206,13 @@ function bcHome_() {
   var names = ss.getSheets().map(function (s) { return s.getName(); });
   var builders = names.filter(function (n) { return /^Builder \d+$/.test(n); });
   var accas = names.filter(function (n) { return /^Acca \d+$/.test(n); });
+  var md = {};
+  try { md = bcMatchday_(bets); } catch (e) {}
+  var stake = null;
+  try { stake = bcStakeInfo_(); } catch (e) {}
   return {
+    matchday: md,
+    stake: stake,
     stats: { labels: stats[0], values: stats[1] },
     plText: pl,
     form: form,
@@ -285,8 +297,24 @@ function bcBuilder_(tab) {
     picks: picks,
     scouting: scouting,
     clock: bcGetJson_('BC_CLOCK_' + tab, {}),
+    shape: bcGetJson_('BC_SHAPE_' + tab, null),
+    heartbeat: bcHeartbeat_(tab, cell(6, 14), minute, cell(64, 4)),
     events: bcEventLog_(tab).slice(-12)
   };
+}
+
+/* Keeps one "chance it comes in" reading per match minute while the match is on, for the app's chart. */
+function bcHeartbeat_(tab, status, minute, chance) {
+  var name = 'BC_HB_' + tab, hb = bcGetJson_(name, []);
+  if (status === 'Underway') {
+    var m = Math.round(parseFloat(minute)), pc = parseFloat(String(chance).replace('%', ''));
+    if (!isNaN(m) && !isNaN(pc) && (!hb.length || hb[hb.length - 1][0] !== m)) {
+      hb.push([m, pc]);
+      while (JSON.stringify(hb).length > 8000) hb.shift();
+      bcSetJson_(name, hb);
+    }
+  }
+  return hb;
 }
 
 function bcReferees_() {
@@ -646,6 +674,7 @@ function bcLineup_(p) {
   };
   put(3, p.home);
   put(13, p.away);
+  if (p.shape) bcSaveShape_(p.tab, p.shape);
   return { saved: true };
 }
 
@@ -941,4 +970,272 @@ function bcRatings_() {
   var sh = SpreadsheetApp.getActive().getSheetByName(BC_MODEL.sheet);
   if (!sh) return { rows: [], info: [] };
   return { rows: bcTrim_(sh.getRange('A5:E24').getDisplayValues()).filter(function (r) { return r[0]; }), info: bcTrim_(sh.getRange('G4:H9').getDisplayValues()) };
+}
+
+
+/* ================= line-ups, players, teams, matchday ================= */
+
+/* Strips accents, punctuation and common club words so names from different sources can be compared. */
+function bcNorm_(x) {
+  return String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function bcTeamKey_(x) {
+  var n = bcNorm_(x).replace(/\bmanchester city\b|\bman city\b/, 'mancity').replace(/\bmanchester united\b|\bman united\b|\bman utd\b/, 'manutd');
+  return n.replace(/\b(afc|fc|and|hove albion|hotspur|wanderers|united|city|town)\b/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function bcSameTeam_(a, b) {
+  var x = bcTeamKey_(a), y = bcTeamKey_(b);
+  if (!x || !y) return false;
+  if (x === y || x.indexOf(y) === 0 || y.indexOf(x) === 0) return true;
+  var alias = { 'man utd': 'manchester', 'man united': 'manchester', 'spurs': 'tottenham', 'nottm forest': 'nottingham forest', 'wolves': 'wolverhampton' };
+  return (alias[x] || x) === (alias[y] || y);
+}
+
+/* Matches a name from the feed to a name in the sheet's squad list: exact, then all words, then surname, then closest spelling. */
+function bcMatchName_(raw, squad) {
+  var r = bcNorm_(raw), rt = r.split(' ');
+  var best = [], i;
+  for (i = 0; i < squad.length; i++) {
+    var c = bcNorm_(squad[i]), ct = c.split(' '), sc = 0;
+    if (c === r) sc = 100;
+    else if (rt.every(function (t) { return ct.indexOf(t) >= 0; }) || ct.every(function (t) { return rt.indexOf(t) >= 0; })) sc = 92;
+    else if (rt[rt.length - 1] === ct[ct.length - 1] && rt[0].charAt(0) === ct[0].charAt(0)) sc = 88;
+    else if (rt[rt.length - 1] === ct[ct.length - 1]) sc = 82;
+    else if (rt.some(function (t) { return t.length > 3 && ct.indexOf(t) >= 0; })) sc = 70;
+    else {
+      var a = rt[rt.length - 1], b = ct[ct.length - 1], same = 0;
+      for (var k = 0; k < Math.min(a.length, b.length); k++) if (a.charAt(k) === b.charAt(k)) same++;
+      sc = Math.round(60 * same / Math.max(a.length, b.length));
+    }
+    best.push({ name: squad[i], sc: sc });
+  }
+  best.sort(function (x, y) { return y.sc - x.sc; });
+  var top = best[0] || { sc: 0 };
+  var sure = top.sc >= 82 && (!best[1] || best[1].sc < top.sc);
+  return { raw: raw, name: sure ? top.name : '', options: best.slice(0, 4).filter(function (b) { return b.sc >= 40; }).map(function (b) { return b.name; }) };
+}
+
+function bcHttpJson_(url, headers) {
+  var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: headers || { 'User-Agent': 'Mozilla/5.0' } });
+  if (r.getResponseCode() !== 200) throw new Error(r.getResponseCode() + ' from ' + url.split('/')[2]);
+  return JSON.parse(r.getContentText());
+}
+
+/* Premier League's own feed: official line-ups with each formation row. */
+function bcLineupsPL_(home, away, ko) {
+  var hdr = { 'User-Agent': 'Mozilla/5.0', 'Origin': 'https://www.premierleague.com', 'Referer': 'https://www.premierleague.com/' };
+  var base = 'https://sdp-prem-prod.premier-league-prod.pulselive.com/api/';
+  var mw = 0;
+  try { mw = Number(bcHttpJson_('https://resources.premierleague.com/premierleague25/config/current-gameweek.json', hdr).matchweek) || 0; } catch (e) {}
+  var season = ko ? (ko.getMonth() >= 6 ? ko.getFullYear() : ko.getFullYear() - 1) : new Date().getFullYear();
+  var weeks = mw ? [mw, mw + 1, mw - 1, mw + 2] : [];
+  var match = null;
+  for (var i = 0; i < weeks.length && !match; i++) {
+    if (weeks[i] < 1) continue;
+    var j;
+    try { j = bcHttpJson_(base + 'v1/competitions/8/seasons/' + season + '/matchweeks/' + weeks[i] + '/matches', hdr); } catch (e) { continue; }
+    (j.data || []).forEach(function (m) { if (!match && bcSameTeam_(m.homeTeam.name, home) && bcSameTeam_(m.awayTeam.name, away)) match = m; });
+  }
+  if (!match) throw new Error('Match not found on the Premier League feed');
+  var lu = bcHttpJson_(base + 'v3/matches/' + match.matchId + '/lineups', hdr);
+  var side = function (t) {
+    if (!t || !t.players || !t.players.length || !t.formation || !t.formation.lineup) return null;
+    var byId = {};
+    t.players.forEach(function (p) { byId[p.id] = { name: p.knownName || (p.firstName + ' ' + p.lastName), num: p.shirtNum, pos: p.position, captain: !!p.isCaptain }; });
+    var rows = t.formation.lineup.map(function (row) { return row.map(function (id) { return byId[id]; }).filter(Boolean); });
+    return { formation: t.formation.formation, rows: rows, subs: (t.formation.subs || []).map(function (id) { return byId[id]; }).filter(Boolean) };
+  };
+  return { source: 'Premier League', home: side(lu.home_team), away: side(lu.away_team) };
+}
+
+/* ESPN's feed as a fallback. */
+function bcLineupsESPN_(home, away, ko) {
+  var d = ko || new Date();
+  var ymd = Utilities.formatDate(d, 'Europe/London', 'yyyyMMdd');
+  var sb = bcHttpJson_('https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard?dates=' + ymd);
+  var ev = null;
+  (sb.events || []).forEach(function (e) {
+    var c = e.competitions[0].competitors, h = c.filter(function (x) { return x.homeAway === 'home'; })[0], a = c.filter(function (x) { return x.homeAway === 'away'; })[0];
+    if (!ev && h && a && bcSameTeam_(h.team.displayName, home) && bcSameTeam_(a.team.displayName, away)) ev = e;
+  });
+  if (!ev) throw new Error('Match not found on ESPN');
+  var sm = bcHttpJson_('https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/summary?event=' + ev.id);
+  var side = function (teamName) {
+    var r = (sm.rosters || []).filter(function (x) { return bcSameTeam_(x.team.displayName, teamName); })[0];
+    if (!r || !r.roster || !r.roster.length) return null;
+    var pl = r.roster.map(function (p) { return { name: p.athlete.displayName, num: p.jersey, pos: p.position ? p.position.displayName : '', starter: p.starter, place: Number(p.formationPlace) || 99 }; });
+    var xi = pl.filter(function (p) { return p.starter; }).sort(function (x, y) { return x.place - y.place; });
+    var shape = String(r.formation || '').split('-').map(Number).filter(Boolean), rows = [[xi[0]]], k = 1;
+    shape.forEach(function (n) { rows.push(xi.slice(k, k + n)); k += n; });
+    if (k < xi.length || !shape.length) rows = [xi];
+    return { formation: r.formation || '', rows: rows, subs: pl.filter(function (p) { return !p.starter; }) };
+  };
+  return { source: 'ESPN', home: side(home), away: side(away) };
+}
+
+function bcFetchLineups_(p) {
+  var sh = bcSheet_(p.tab);
+  var home = sh.getRange('D5').getDisplayValue(), away = sh.getRange('N5').getDisplayValue();
+  if (!home || !away) throw new Error('Choose both teams first');
+  var ko = sh.getRange('D6').getValue();
+  ko = ko instanceof Date ? ko : null;
+  var got = null, notes = [];
+  try { got = bcLineupsPL_(home, away, ko); } catch (e) { notes.push(String(e.message || e)); }
+  if (!got || !got.home || !got.away) {
+    try { var es = bcLineupsESPN_(home, away, ko); if (es.home && es.away) got = es; } catch (e) { notes.push(String(e.message || e)); }
+  }
+  if (!got || !got.home || !got.away) return { announced: false, note: 'Line-ups are not out yet. They usually come about an hour before kick-off.' + (notes.length ? ' (' + notes.join('; ') + ')' : '') };
+  var squads = bcSquads_([home, away]);
+  var pdata = bcPlayerRows_();
+  var fit = function (team, side) {
+    var squad = (squads[team] || []).slice();
+    pdata.forEach(function (r) { if (r.team === team && squad.indexOf(r.name) < 0) squad.push(r.name); });
+    var mapP = function (pl) { var m = bcMatchName_(pl.name, squad); m.num = pl.num; m.pos = pl.pos; m.captain = pl.captain; return m; };
+    return { formation: side.formation, rows: side.rows.map(function (row) { return row.map(mapP); }), subs: side.subs.slice(0, 9).map(mapP), squad: squad };
+  };
+  return { announced: true, source: got.source, home: fit(home, got.home), away: fit(away, got.away) };
+}
+
+/* Saves the formation rows so the app can draw the pitch. */
+function bcSaveShape_(tab, shape) { bcSetJson_('BC_SHAPE_' + tab, shape); }
+
+/* Player data tab as objects. */
+function bcPlayerRows_() {
+  var sh = SpreadsheetApp.getActive().getSheetByName('Player data');
+  if (!sh) return [];
+  var v = sh.getRange(2, 1, Math.max(1, sh.getLastRow() - 1), 22).getDisplayValues();
+  return v.filter(function (r) { return r[0]; }).map(function (r) {
+    return { name: r[0], team: r[3], pos: r[4], status: r[5], chance: r[6], news: r[7], apps: Number(r[8]) || 0, starts: Number(r[9]) || 0, mins: Number(r[10]) || 0, goals: Number(r[11]) || 0, assists: Number(r[12]) || 0, yellows: Number(r[13]) || 0, reds: Number(r[14]) || 0, xg: Number(r[15]) || 0, xa: Number(r[16]) || 0, gamesScored: Number(r[17]) || 0, gamesGA: Number(r[18]) || 0, gamesBooked: Number(r[19]) || 0 };
+  });
+}
+
+function bcPlayerIndex_() {
+  return bcPlayerRows_().map(function (r) { return [r.name, r.team, r.pos]; });
+}
+
+/* FPL ids for the player names, cached for six hours. */
+function bcFplIds_() {
+  var cache = CacheService.getScriptCache(), hit = cache.get('BC_FPLIDS');
+  if (hit) return JSON.parse(hit);
+  var boot = bcFetchJson_('https://fantasy.premierleague.com/api/bootstrap-static/');
+  var teams = {}; boot.teams.forEach(function (t) { teams[t.id] = t.short_name; });
+  var map = {};
+  boot.elements.forEach(function (e) { map[bcNorm_(e.first_name + ' ' + e.second_name)] = [e.id, teams[e.team]]; });
+  var tshort = {}; boot.teams.forEach(function (t) { tshort[t.id] = t.short_name; });
+  var json = JSON.stringify({ map: map, teams: tshort });
+  if (json.length < 95000) cache.put('BC_FPLIDS', json, 21600);
+  return { map: map, teams: tshort };
+}
+
+/* Season stats for each named player, plus their last five matches from FPL. */
+function bcPlayers_(p) {
+  var names = (p.names || []).slice(0, 30);
+  var rows = bcPlayerRows_(), byName = {};
+  rows.forEach(function (r) { byName[bcNorm_(r.name)] = r; });
+  var out = {}, need = [];
+  var ids = null;
+  try { ids = bcFplIds_(); } catch (e) {}
+  var cache = CacheService.getScriptCache();
+  names.forEach(function (n) {
+    var r = byName[bcNorm_(n)];
+    if (!r) { var m = bcMatchName_(n, rows.map(function (x) { return x.name; })); if (m.name) r = byName[bcNorm_(m.name)]; }
+    if (!r) return;
+    out[n] = JSON.parse(JSON.stringify(r));
+    var id = ids && ids.map[bcNorm_(r.name)];
+    if (!id) return;
+    var c = cache.get('BC_FORM_' + id[0]);
+    if (c) out[n].form = JSON.parse(c); else need.push({ n: n, id: id[0] });
+  });
+  if (need.length && ids) {
+    var res = UrlFetchApp.fetchAll(need.map(function (x) { return { url: 'https://fantasy.premierleague.com/api/element-summary/' + x.id + '/', muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } }; }));
+    res.forEach(function (r, k) {
+      if (r.getResponseCode() !== 200) return;
+      var hist = (JSON.parse(r.getContentText()).history || []).slice(-5).map(function (h) {
+        return { opp: ids.teams[h.opponent_team] || '', home: h.was_home, min: h.minutes, g: h.goals_scored, a: h.assists, y: h.yellow_cards, r: h.red_cards, xg: Number(h.expected_goals || 0), ko: h.kickoff_time };
+      });
+      out[need[k].n].form = hist;
+      cache.put('BC_FORM_' + need[k].id, JSON.stringify(hist), 10800);
+    });
+  }
+  return out;
+}
+
+/* A team's season numbers, rating, form, injuries and the bets you've had on them. */
+function bcTeam_(p) {
+  var ss = SpreadsheetApp.getActive(), name = String(p.name || '');
+  var td = ss.getSheetByName('Team data').getRange('A1:X21').getDisplayValues();
+  var tc = ss.getSheetByName('Team calc').getRange('A1:U21').getDisplayValues();
+  var row = td.filter(function (r) { return bcSameTeam_(r[1], name); })[0];
+  var calc = tc.filter(function (r) { return bcSameTeam_(r[0], name); })[0];
+  if (!row && !calc) throw new Error('No team called ' + name);
+  var team = row ? row[1] : calc[0];
+  var head = td[0], stats = {};
+  if (row) head.forEach(function (k, i) { if (k && i < 22) stats[k] = row[i]; });
+  var rat = (bcRatings_().rows || []).filter(function (r) { return r[0] === team; })[0] || null;
+  var res = calc ? String(calc[19] || '').split(',').filter(String) : [];
+  var form = res.slice(0, 6).map(function (x) { var s = x.split(/[–-]/).map(Number); return { score: x, r: s[0] > s[1] ? 'W' : s[0] < s[1] ? 'L' : 'D' }; });
+  var players = bcPlayerRows_().filter(function (r) { return r.team === team; });
+  var out = players.filter(function (r) { return r.status && r.status !== 'Available'; }).map(function (r) { return { name: r.name, status: r.status, chance: r.chance, news: r.news, mins: r.mins }; });
+  var top = players.slice().sort(function (a, b) { return (b.goals + b.assists) - (a.goals + a.assists) || b.xg - a.xg; }).slice(0, 6);
+  var bets = [];
+  ss.getSheets().forEach(function (sh) {
+    var n = sh.getName();
+    if (!/^Builder \d+$/.test(n)) return;
+    var h = sh.getRange('C5:N5').getDisplayValues()[0];
+    if (h[0] !== 'Home team') return;
+    if (bcSameTeam_(h[1], team) || bcSameTeam_(h[11], team)) bets.push({ tab: n, match: h[1] + ' v ' + h[11] });
+  });
+  return { team: team, stats: stats, rating: rat, form: form, out: out, top: top, bets: bets };
+}
+
+function bcStakeLimit_(p) {
+  var sh = SpreadsheetApp.getActive().getSheetByName('Insights');
+  var v = sh.getRange('B1:B120').getDisplayValues();
+  for (var i = 0; i < v.length; i++) if (v[i][0] === 'Weekly limit (£)') { sh.getRange(i + 1, 3).setValue(Number(p.limit) || 0); return { saved: true }; }
+  throw new Error('No weekly limit row on the Insights tab');
+}
+
+function bcStakeInfo_() {
+  var sh = SpreadsheetApp.getActive().getSheetByName('Insights');
+  if (!sh) return null;
+  var v = sh.getRange('B1:C120').getDisplayValues(), o = {};
+  v.forEach(function (r, i) {
+    if (r[0] === 'Weekly limit (£)') o.limit = r[1];
+    if (r[0] === 'Staked this week') o.staked = r[1];
+    if (r[0] === 'This week') o.week = r[1];
+    if (/ used \(/.test(r[0])) o.text = r[0];
+  });
+  return o.limit ? o : null;
+}
+
+/* Deletes a builder or acca that never had a bet on it. */
+function bcDeleteDraft_(p) {
+  var ss = SpreadsheetApp.getActive(), sh = bcSheet_(p.tab);
+  if (!/^(Builder|Acca) \d+$/.test(p.tab)) throw new Error('Only numbered builders and accas can be deleted');
+  var acca = /^Acca /.test(p.tab);
+  var stake = sh.getRange(acca ? 'C20' : 'D59').getValue();
+  var legs = acca ? sh.getRange('N5:N16').getDisplayValues().some(function (r) { return r[0]; }) : sh.getRange('C48:C57').getDisplayValues().some(function (r) { return r[0]; });
+  if (stake || legs) throw new Error('This one has a bet on it, so it stays');
+  ss.deleteSheet(sh);
+  return { deleted: p.tab };
+}
+
+/* Extra matchday details for the Today screen: kick-off times, leg dots and the stake limit. */
+function bcMatchday_(bets) {
+  var ss = SpreadsheetApp.getActive(), out = {};
+  bets.forEach(function (b) {
+    if (/^(won|lost|void)/i.test(b.outcome)) return;
+    var sh = ss.getSheetByName(b.tab);
+    if (!sh) return;
+    if (/^Builder /.test(b.tab)) {
+      var top = sh.getRange('D5:N6').getValues();
+      var legs = sh.getRange('C48:L57').getDisplayValues().filter(function (r) { return r[0]; }).map(function (r) { return r[9]; });
+      out[b.tab] = { home: String(top[0][0]), away: String(top[0][10]), ko: top[1][0] instanceof Date ? top[1][0].toISOString() : '', legs: legs };
+    } else {
+      var ko = sh.getRange('B5:B16').getValues().map(function (r) { return r[0]; }).filter(function (x) { return x instanceof Date; }).sort(function (a, c) { return a - c; })[0];
+      var res = sh.getRange('N5:R16').getDisplayValues().filter(function (r) { return r[0]; }).map(function (r) { return r[4]; });
+      out[b.tab] = { ko: ko ? ko.toISOString() : '', legs: res };
+    }
+  });
+  return out;
 }
