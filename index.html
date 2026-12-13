@@ -34,12 +34,18 @@
   --safeT:env(safe-area-inset-top,0px); --safeB:env(safe-area-inset-bottom,0px);
 }
 @media (prefers-color-scheme:dark){
-  :root{
+  html:not([data-theme="light"]){
     --bg:#0F1420; --card:#182033; --ink:#E7EAF0; --mute:#98A1B3; --line:#2A3449; --soft:#212B40;
     --green:#6FCF97; --greenbg:#17352A; --red:#F08B8B; --redbg:#3B1E22; --amber:#F2C46D; --amberbg:#3A2E15;
     --grey:#B4BCCB; --greybg:#263047;
     --accent:#E7EAF0; --accentInk:#0F1420;
   }
+}
+html[data-theme="dark"]{
+    --bg:#0F1420; --card:#182033; --ink:#E7EAF0; --mute:#98A1B3; --line:#2A3449; --soft:#212B40;
+    --green:#6FCF97; --greenbg:#17352A; --red:#F08B8B; --redbg:#3B1E22; --amber:#F2C46D; --amberbg:#3A2E15;
+    --grey:#B4BCCB; --greybg:#263047;
+    --accent:#E7EAF0; --accentInk:#0F1420;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
@@ -201,6 +207,19 @@ details.more[open] summary::after{content:"\2212"}
 .pp .nm{font-size:10.5px;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.6);max-width:74px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pp .badge{position:absolute;top:-4px;right:10px;font-size:9px;font-weight:800;border-radius:4px;padding:0 3px;background:#fff;color:#1E7A46}
 .pp .badge.y{background:#E8B92F;width:7px;height:10px;padding:0;right:12px}.pp .badge.r{background:#C9302C;width:7px;height:10px;padding:0;right:12px}
+.hero{display:block;text-decoration:none;background:var(--navy);color:#fff;border-radius:var(--r);padding:14px 16px;margin-bottom:12px}
+.hero .hv{font-family:var(--display);font-size:26px;font-weight:800;margin:2px 0 4px}
+.hscroll{display:flex;gap:10px;overflow-x:auto;margin:0 -14px;padding:0 14px 4px;scroll-snap-type:x mandatory;scrollbar-width:none}
+.hscroll::-webkit-scrollbar{display:none}
+.scard{flex:0 0 82%;scroll-snap-align:start;text-decoration:none;display:block;margin-bottom:0}
+.hscroll .scard:only-child{flex-basis:100%}
+.dots{display:flex;gap:5px}.dots i{width:12px;height:12px;border-radius:50%;background:var(--line)}
+.dots i.g{background:var(--green)}.dots i.a{background:var(--amber)}.dots i.r{background:var(--red)}
+.fchip{display:inline-flex;flex-direction:column;align-items:center;min-width:30px;padding:3px 5px;border-radius:7px;font-weight:800;font-size:13px;background:rgba(255,255,255,.14)}
+.fchip small{font-size:9px;font-weight:600;opacity:.8}
+.fchip.W{background:#1E7A46}.fchip.L{background:#9B2C2C}.fchip.D{background:#6B7280}
+.hb{margin:7px 0}.hbt{position:relative;height:8px;background:var(--soft);border-radius:999px;margin-top:3px;overflow:hidden}
+.hbt i{position:absolute;top:0;bottom:0;border-radius:999px}.hbt .mid{position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--mute);opacity:.5}
 .slipbar{position:fixed;left:10px;right:10px;bottom:calc(var(--tab) + var(--safeB) + 8px);z-index:25;background:var(--navy);color:#fff;border-radius:14px;padding:10px 12px;display:flex;gap:8px;align-items:center;box-shadow:0 6px 18px rgba(0,0,0,.25);max-width:620px;margin:0 auto}
 .slipbar .btn.ghost{background:rgba(255,255,255,.14);color:#fff}
 a.tl{color:inherit;text-decoration:none;border-bottom:1px dotted currentColor}
@@ -402,7 +421,7 @@ html.nosplash #splash{display:none}
 </style>
 </head>
 <body>
-<script>try{if(sessionStorage.getItem('bc_splash'))document.documentElement.classList.add('nosplash');}catch(e){}</script>
+<script>try{if(sessionStorage.getItem('bc_splash'))document.documentElement.classList.add('nosplash');var th=localStorage.getItem('bc_theme');if(th==='light'||th==='dark')document.documentElement.dataset.theme=th;}catch(e){}</script>
 <div id="splash" aria-hidden="true"><svg class="logo" viewBox="0 0 132 132">
   <rect class="tile" x="2" y="2" width="128" height="128" rx="28" fill="#1F2A44" stroke="rgba(255,255,255,.14)" stroke-width="2"/>
   <g fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
@@ -419,6 +438,7 @@ html.nosplash #splash{display:none}
   <button class="ic" id="backBtn" hidden aria-label="Back" data-act="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
   <h1 id="title">Bet Club</h1>
   <span class="sync" id="sync"></span>
+  <button class="ic" aria-label="Search teams and players" data-act="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button>
   <button class="ic" id="refreshBtn" aria-label="Refresh" data-act="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg></button>
   <a class="ic" href="#settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></a>
 </header>
@@ -439,7 +459,7 @@ html.nosplash #splash{display:none}
 
 <script>
 'use strict';
-const APP_VERSION = '10 (13 Dec, new layout)';
+const APP_VERSION = '11 (13 Dec, matchday and team pages)';
 /* ================= basics ================= */
 const $ = s => document.querySelector(s);
 const h = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -503,7 +523,7 @@ function fracToNum(s) {
 }
 function validFrac(s) { return fracToNum(s) !== null; }
 function surname(n) { return String(n || '').split(' ').pop(); }
-function shortTeam(n) { return String(n || '').replace(/ (City|Town|United|Hotspur|Albion|Wanderers|& Hove Albion)$/,'').replace('Nottingham Forest','Forest').replace('Wolverhampton','Wolves'); }
+function shortTeam(n) { n = String(n || ''); if (/^Manchester United/.test(n)) return 'Man Utd'; if (/^Manchester City/.test(n)) return 'Man City'; if (/^Brighton/.test(n)) return 'Brighton'; if (/^Tottenham/.test(n)) return 'Spurs'; return n.replace(/ (City|Town|United|Hotspur|Albion|Wanderers|& Hove Albion)$/,'').replace('Nottingham Forest','Forest').replace('Wolverhampton','Wolves'); }
 function statusPill(s) {
   const x = String(s || '').toLowerCase();
   if (!x) return '';
@@ -537,11 +557,11 @@ async function render() {
   clearTimers(); closeSheet();
   const r = parseHash();
   R.route = r.name; R.args = r.args;
-  const tabOf = { home: 'home', bets: 'bets', build: 'bets', m: 'bets', a: 'bets', b: 'bets', ab: 'bets', lineup: 'bets', sc: 'bets', insights: 'insights', tracker: 'insights', ins: 'insights', trophy: 'trophy', settings: '' };
+  const tabOf = { team: '', home: 'home', bets: 'bets', build: 'bets', m: 'bets', a: 'bets', b: 'bets', ab: 'bets', lineup: 'bets', sc: 'bets', insights: 'insights', tracker: 'insights', ins: 'insights', trophy: 'trophy', settings: '' };
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tabOf[r.name]));
   window.scrollTo(0, 0);
   if (!store.url && !window.BC_MOCK && r.name !== 'settings') { return viewSetup(); }
-  const views = { home: viewHome, bets: viewBets, build: viewBets, m: viewMatch, a: viewAcca, b: viewBuilder, ab: viewAccaBuild, lineup: viewLineup, sc: viewScout, insights: viewInsights, tracker: viewInsights, ins: viewInsightPage, trophy: viewTrophy, settings: viewSettings };
+  const views = { team: viewTeam, home: viewHome, bets: viewBets, build: viewBets, m: viewMatch, a: viewAcca, b: viewBuilder, ab: viewAccaBuild, lineup: viewLineup, sc: viewScout, insights: viewInsights, tracker: viewInsights, ins: viewInsightPage, trophy: viewTrophy, settings: viewSettings };
   (views[r.name] || viewHome)(...r.args);
 }
 window.addEventListener('hashchange', render);
@@ -614,7 +634,11 @@ function settingsForm() {
 function viewSettings() {
   R.routeKey = 'settings';
   setTitle('Settings', true); setSync(0);
+  const th = localStorage.getItem('bc_theme') || 'auto';
   $('#view').innerHTML = settingsForm() + `
+    <div class="card"><div class="b" style="margin-bottom:8px">Appearance</div>
+      <div class="seg" style="margin-bottom:4px">${[['auto', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button class="${th === k ? 'on' : ''}" data-act="theme" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="toggle"><div><div class="b">Vibrate when logging</div><div class="small mute">A short buzz when you log or add something. Android phones only: iPhones don't allow web apps to vibrate.</div></div><button class="sw ${localStorage.getItem('bc_haptics') !== 'off' ? 'on' : ''}" data-act="hapticsToggle" aria-label="Vibrate"></button></div></div>
     <div class="card"><div class="toggle" style="padding-top:0"><div><div class="b">Sounds</div><div class="small mute">Crowd and whistle when you log something</div></div><button class="sw ${soundOn() ? 'on' : ''}" data-act="soundToggle" aria-label="Sounds"></button></div>
       <div class="chips">${[['cheer', 'Goal'], ['boo', 'Own goal'], ['yellow', 'Yellow'], ['red', 'Red'], ['crowd', 'Corner'], ['applause', 'Sub'], ['ooh', 'On target'], ['ft', 'Full time']].map(([k, l]) => `<button class="chip" data-act="soundTry" data-k="${k}">${l}</button>`).join('')}</div>
       <div class="tiny mute" id="sndInfo" style="margin-top:8px">Tap a sound to test it.</div>
@@ -638,6 +662,8 @@ A.saveSettings = el => busy(el, async () => {
   $('#sMsg').innerHTML = '<span class="pill g">Connected to ' + h(d.sheet) + '</span>';
   setTimeout(() => go('#home'), 700);
 });
+A.theme = el => { const v = el.dataset.v; localStorage.setItem('bc_theme', v); if (v === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v; viewSettings(); };
+A.hapticsToggle = el => { const on = localStorage.getItem('bc_haptics') === 'off'; localStorage.setItem('bc_haptics', on ? 'on' : 'off'); el.classList.toggle('on', on); if (on) buzz(20); };
 A.soundToggle = el => { const on = !soundOn(); localStorage.setItem('bc_sound', on ? 'on' : 'off'); el.classList.toggle('on', on); if (on) playSound('yellow'); };
 A.soundTry = el => {
   if (!soundOn()) return toast('Sounds are off');
@@ -661,29 +687,50 @@ function betSub(b) {
   const free = /^£?0(\.00)?$/.test(String(b.stake).trim());
   return `${h(b.legs)} legs · ${h(free ? 'Free bet' : b.stake)} at ${h(b.odds)}`;
 }
+function countdown(iso) {
+  const ms = new Date(iso) - Date.now();
+  if (!iso || isNaN(ms)) return '';
+  if (ms <= 0) return 'kicked off';
+  const m = Math.round(ms / 60000), hh = Math.floor(m / 60), dd = Math.floor(hh / 24);
+  return dd >= 1 ? `in ${dd}d ${hh % 24}h` : hh >= 1 ? `in ${hh}h ${m % 60}m` : `in ${m}m`;
+}
+function legDots(legs) {
+  return `<span class="dots">${(legs || []).map(s => { const x = String(s || '').toLowerCase(); return `<i class="${/^won|^winning/.test(x) ? 'g' : /^losing/.test(x) ? 'a' : /^lost/.test(x) ? 'r' : ''}"></i>`; }).join('')}</span>`;
+}
 function drawHome(d) {
   const st = {}; d.stats.labels.forEach((k, i) => { if (k) st[k] = d.stats.values[i]; });
+  const md = d.matchday || {};
   const live = d.bets.filter(b => /live/i.test(b.outcome));
   const settled = d.bets.filter(b => /^(won|lost|void)/i.test(b.outcome));
   const known = new Set(d.bets.map(b => b.tab));
-  const upcoming = d.bets.filter(b => !/^(won|lost|void|live)/i.test(b.outcome));
+  const upcoming = d.bets.filter(b => !/^(won|lost|void|live)/i.test(b.outcome)).sort((a, b) => String((md[a.tab] || {}).ko || 'z').localeCompare(String((md[b.tab] || {}).ko || 'z')));
   const fresh = d.builders.filter(n => !known.has(n)).sort((a, b) => num(b) - num(a)).slice(0, 3);
   const pl = st['PROFIT / LOSS'] || '';
-  let html = `<div class="tiles">
+  const title = b => { const m = md[b.tab] || {}; return m.home ? `${h(shortTeam(m.home))} v ${h(shortTeam(m.away))}` : h(b.tab); };
+  let html = '';
+  const next = upcoming.map(b => ({ b, ko: (md[b.tab] || {}).ko })).filter(x => x.ko && new Date(x.ko) > Date.now())[0];
+  if (next) html += `<a class="hero" href="${betHref(next.b.tab, false)}"><div class="tiny" style="opacity:.75;letter-spacing:.06em">NEXT KICK-OFF</div><div class="hv">${title(next.b)}</div><div class="small"><b id="cdown" data-ko="${h(next.ko)}">${h(countdown(next.ko))}</b> · ${h(new Date(next.ko).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }))} · ${h(next.b.tab)}</div></a>`;
+  html += `<div class="tiles">
     <div class="tile"><div class="k">Profit / loss</div><div class="v ${plClass(pl)}">${h(pl || '-')}</div></div>
     <div class="tile"><div class="k">Won - lost</div><div class="v">${h(st['WON - LOST'] || '-')}</div></div>
     <div class="tile"><div class="k">Live</div><div class="v">${h(st['LIVE'] || '0')}</div></div></div>`;
+  if (d.stake) {
+    const lim = money2(d.stake.limit), used = money2(d.stake.staked), share = lim ? Math.min(100, 100 * used / lim) : 0;
+    html += `<div class="card" data-act="stakeEdit" style="cursor:pointer;padding:12px 14px"><div class="row between small"><span class="b">This week's stakes</span><span><b>${h(d.stake.staked || '£0.00')}</b> <span class="mute">of ${h(d.stake.limit)}</span></span></div>
+      <div class="bar" style="margin-top:7px"><i style="width:${share}%;background:${share >= 100 ? 'var(--red)' : share >= 75 ? 'var(--amber)' : 'var(--green)'}"></i></div></div>`;
+  }
   html += `<div class="grid2" style="margin-bottom:6px"><button class="btn" data-act="newBuilder">New bet builder</button><button class="btn ghost" data-act="newAcca">New acca</button></div>`;
   html += '<div class="sec">Live now</div>';
-  html += live.length ? live.map(b => `
-    <a class="card" style="display:block;text-decoration:none" href="${betHref(b.tab, true)}">
-      <div class="row between"><div class="b">${h(b.tab)}</div><span class="pill n">Live</span></div>
-      <div class="small" style="margin:6px 0 8px">${statusPill(b.status)}</div>
-      <div class="row between small mute"><span>${h(b.onTrack)} of ${h(b.legs)} on track</span><span>${h(b.odds)} → <b class="pos">${h(b.potential)}</b></span></div>
-    </a>`).join('') : '<div class="card mute small">Nothing in play right now.</div>';
+  html += live.length ? `<div class="hscroll">${live.map(b => `
+    <a class="card scard" href="${betHref(b.tab, true)}">
+      <div class="row between"><span class="b">${title(b)}</span><span class="pill n">Live</span></div>
+      <div class="small mute" style="margin:2px 0 8px">${h(b.tab)}</div>
+      ${legDots((md[b.tab] || {}).legs)}
+      <div class="row between small" style="margin-top:8px"><span class="mute">${h(b.onTrack)} of ${h(b.legs)} on track</span><b class="pos">${h(b.potential)}</b></div>
+    </a>`).join('')}</div>` : '<div class="card mute small">Nothing in play right now.</div>';
   if (upcoming.length || fresh.length) {
     html += '<div class="sec">Coming up</div><div class="card flat list">';
-    html += upcoming.map(b => `<a class="item" href="${betHref(b.tab, false)}"><div class="grow"><div class="b">${h(b.tab)}</div><div class="small mute">${h(b.date)} · ${betSub(b)}</div></div>${statusPill(b.outcome)}</a>`).join('');
+    html += upcoming.map(b => { const m = md[b.tab] || {}; return `<a class="item" href="${betHref(b.tab, false)}"><div class="grow"><div class="row between"><span class="b">${title(b)}</span><span class="small mute">${h(countdown(m.ko))}</span></div><div class="small mute">${h(b.tab)} · ${betSub(b)}</div></div></a>`; }).join('');
     html += fresh.map(n => `<a class="item" href="#b/${encodeURIComponent(n)}"><div class="grow"><div class="b">${h(n)}</div><div class="small mute">No bet on it yet</div></div><span class="pill">Set up</span></a>`).join('');
     html += '</div>';
   }
@@ -694,6 +741,71 @@ function drawHome(d) {
   $('#view').innerHTML = html;
   settleCheck(d);
 }
+A.stakeEdit = () => {
+  const c = cache.get('home'), s0 = c && c.v.stake;
+  openSheet(`<h2>Weekly stake limit</h2><div class="small mute">The most you want to stake in a week (Monday to Sunday). It is saved to the Insights tab.${s0 && s0.text ? '<br>' + h(s0.text) : ''}</div>
+    <label class="f" for="slLim">Limit (£)</label><input class="in" id="slLim" type="number" inputmode="decimal" step="1" value="${h(String((s0 && s0.limit) || '').replace(/[£,]/g, ''))}">
+    <div style="height:12px"></div><button class="btn wide" data-act="stakeSave">Save</button>`);
+};
+A.stakeSave = el => busy(el, async () => {
+  const v = Number($('#slLim').value);
+  if (!(v >= 0)) throw new Error('Enter a number of pounds');
+  await api('stakeLimit', { limit: v });
+  closeSheet(); toast('Limit saved');
+  load('home', 'home', {}, R.route === 'home' ? drawHome : () => {}, { quiet: true, noCache: true });
+});
+setInterval(() => { const c = $('#cdown'); if (c) c.textContent = countdown(c.dataset.ko); }, 30000);
+
+/* ================= search ================= */
+const SR = {};
+A.search = async () => {
+  openSheet(`<h2>Search</h2><input class="in" id="srQ" placeholder="Team or player" autocomplete="off" autofocus><div id="srR" style="margin-top:10px"></div>`);
+  setTimeout(() => { const q = $('#srQ'); if (q) q.focus(); }, 50);
+  try {
+    if (!SR.teams) SR.teams = (cache.get('teams') || {}).v || await api('teams');
+    if (!SR.players) { const c = cache.get('pindex'); SR.players = c && Date.now() - c.t < 864e5 ? c.v : await api('playerIndex'); cache.set('pindex', SR.players); }
+  } catch (e) { const r = $('#srR'); if (r) r.innerHTML = '<div class="small mute">' + h(e.message) + '</div>'; }
+};
+document.addEventListener('input', e => {
+  if (e.target.id !== 'srQ') return;
+  const q = bcNormJs(e.target.value), box = $('#srR');
+  if (!box) return;
+  if (q.length < 2) { box.innerHTML = ''; return; }
+  const teams = (SR.teams || []).filter(t => bcNormJs(t).includes(q)).slice(0, 5);
+  const pls = (SR.players || []).filter(p => bcNormJs(p[0]).includes(q)).slice(0, 12);
+  box.innerHTML = `<div class="card flat list" style="margin:0">${teams.map(t => `<a class="item" href="#team/${encodeURIComponent(t)}"><div class="grow b">${h(t)}</div><span class="pill">Team</span></a>`).join('')}
+    ${pls.map(p => `<div class="item" data-act="srPlayer" data-n="${h(p[0])}" style="cursor:pointer"><div class="grow"><div class="b">${h(p[0])}</div><div class="small mute">${h(p[1])} · ${h(p[2])}</div></div><span class="pill">Player</span></div>`).join('')}
+    ${!teams.length && !pls.length ? '<div class="item mute small">No matches</div>' : ''}</div>`;
+});
+A.srPlayer = el => busy(el, async () => {
+  const n = el.dataset.n, r = await api('players', { names: [n] });
+  showPlayerSheet(n, r[n], {});
+});
+
+/* ================= team pages ================= */
+function viewTeam(name) {
+  R.routeKey = 'team:' + name;
+  setTitle(name, true);
+  load(R.routeKey, 'team', { name }, drawTeam);
+}
+function drawTeam(d) {
+  const S = d.stats || {}, col = teamColour(d.team);
+  const g = (k, label) => S[k] !== undefined && S[k] !== '' ? `<div class="tile"><div class="k">${label}</div><div class="v" style="font-size:18px">${h(S[k])}</div></div>` : '';
+  let html = `<div class="scoreboard" style="text-align:left;padding:16px"><div class="row" style="gap:12px"><i style="width:8px;align-self:stretch;border-radius:4px;background:${col}"></i><div class="grow">
+    <div style="font-size:24px;font-weight:800">${h(d.team)}</div><div class="small" style="opacity:.8">${S.POS ? ordinal(S.POS) + ' · ' + h(S.PTS) + ' pts · ' + h(S.W) + 'W ' + h(S.D) + 'D ' + h(S.L) + 'L' : ''}</div></div></div>
+    ${d.form.length ? `<div class="row" style="gap:6px;margin-top:12px">${d.form.map(f => `<span class="fchip ${f.r}">${f.r}<small>${h(f.score)}</small></span>`).join('')}<span class="tiny" style="opacity:.6;margin-left:4px">latest first</span></div>` : ''}</div>`;
+  if (d.rating) html += `<div class="card"><div class="b" style="margin-bottom:6px">Model rating</div><div class="grid3"><div><div class="tiny b mute">ATTACK</div><div class="b" style="font-size:20px">${h(d.rating[1])}</div></div><div><div class="tiny b mute">DEFENCE</div><div class="b" style="font-size:20px">${h(d.rating[2])}</div></div><div><div class="tiny b mute">OVERALL</div><div class="b" style="font-size:20px">${h(d.rating[3])}</div></div></div><div class="tiny mute" style="margin-top:6px">1.00 is average. Defence below 1 concedes less.</div></div>`;
+  html += `<div class="sec">Season numbers</div><div class="tiles">${g('GOALS PER GAME', 'Goals a game')}${g('xG PER GAME', 'xG a game')}${g('BTTS %', 'Both score')}${g('OVER 2.5 %', 'Over 2.5')}${g('SCORED IN %', 'Scored in')}${g('CLEAN SHEET %', 'Clean sheets')}${g('CORNERS TAKEN PER GAME', 'Corners a game')}${g('YELLOW CARDS PER GAME', 'Yellows a game')}${g('FOULS PER GAME', 'Fouls a game')}</div>`;
+  if (d.out.length) html += `<div class="sec">Injuries and doubts</div><div class="card">${d.out.map(p => `<div class="sc-row"><div class="row between"><span class="b">${h(p.name)}</span><span class="pill ${/doubt/i.test(p.status) ? 'a' : 'r'}" style="font-size:11px">${h(p.status)}${p.chance ? ' ' + h(p.chance) : ''}</span></div><div class="tiny mute">${h(p.news || '')}</div></div>`).join('')}</div>`;
+  if (d.top.length) html += `<div class="sec">Key players</div><div class="card">${d.top.map(p => `<div class="sc-row"><div class="row between"><span class="b">${h(p.name)} <span class="tiny mute">${h(p.pos)}</span></span><span class="small"><b>${p.goals}</b>G <b>${p.assists}</b>A <span class="mute">xG ${p.xg.toFixed(1)}</span></span></div><div class="tiny mute">${p.starts} starts in ${p.apps} · scored or assisted in ${p.apps ? Math.round(100 * p.gamesGA / p.apps) : 0}% · booked in ${p.apps ? Math.round(100 * p.gamesBooked / p.apps) : 0}%</div></div>`).join('')}</div>`;
+  if (d.bets.length) {
+    const hb = (cache.get('home') || { v: { bets: [] } }).v.bets;
+    html += `<div class="sec">Your bets on ${h(shortTeam(d.team))}</div><div class="card flat list">${d.bets.map(b => { const x = hb.find(y => y.tab === b.tab); return `<a class="item" href="${betHref(b.tab, true)}"><div class="grow"><div class="row between"><span class="b">${h(b.match)}</span>${x && x.pl ? `<span class="b ${plClass(x.pl)}">${h(x.pl)}</span>` : ''}</div><div class="small mute">${h(b.tab)}${x ? ' · ' + h(x.status) : ''}</div></div></a>`; }).join('')}</div>`;
+  }
+  $('#view').innerHTML = html;
+}
+function ordinal(n) { n = Number(n); const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+
 function sentence(k) { k = String(k || ''); return (k.charAt(0) + k.slice(1).toLowerCase()).replace(/\bp\/l\b/g, 'P/L').replace(/\bxg\b/g, 'xG').replace(/\bfpl\b/g, 'FPL').replace(/premier league/g, 'Premier League').replace(/\bv bookie\b/g, 'v bookie'); }
 function num(s) { const m = String(s).match(/(\d+)$/); return m ? Number(m[1]) : 0; }
 
@@ -824,9 +936,9 @@ function drawMatch(d) {
   let html = `
   <div class="scoreboard">
     <div class="sb-teams">
-      <div class="sb-team"><i class="bar" style="--c:${teamColour(d.home)}"></i><span class="code">${h(teamCode(d.home))}</span><span class="nm">${h(d.home)}</span></div>
+      <div class="sb-team"><i class="bar" style="--c:${teamColour(d.home)}"></i><span class="code">${h(teamCode(d.home))}</span><a class="nm" href="#team/${encodeURIComponent(d.home)}" style="color:inherit;text-decoration:none">${h(d.home)}</a></div>
       <div class="sb-score"><b class="${prev && prev.tab === d.tab && Number(d.score.home) > prev.h ? 'bump' : ''}">${h(d.score.home || 0)}</b> - <b class="${prev && prev.tab === d.tab && Number(d.score.away) > prev.a ? 'bump' : ''}">${h(d.score.away || 0)}</b></div>
-      <div class="sb-team"><i class="bar" style="--c:${teamColour(d.away)}"></i><span class="code">${h(teamCode(d.away))}</span><span class="nm">${h(d.away)}</span></div>
+      <div class="sb-team"><i class="bar" style="--c:${teamColour(d.away)}"></i><span class="code">${h(teamCode(d.away))}</span><a class="nm" href="#team/${encodeURIComponent(d.away)}" style="color:inherit;text-decoration:none">${h(d.away)}</a></div>
     </div>
     <div class="sb-meta"><span>Corners ${h(d.score.cornersHome || 0)}-${h(d.score.cornersAway || 0)}</span><span>Cards ${h(d.score.cardsHome || 0)}-${h(d.score.cardsAway || 0)}</span></div>
     <div class="sb-clock"><div class="c" id="clockC"></div><div class="l" id="clockL"></div></div>
@@ -1078,6 +1190,7 @@ function evStep() {
 }
 A.evPick = el => { EV[el.dataset.f] = el.dataset.v; evStep(); };
 A.evSave = () => {
+  buzz(25);
   const minute = $('#evMin').value.trim();
   const p = { tab: M.tab, kind: EV.kind, side: EV.side, minute };
   if (EV.player) p.player = EV.player;
@@ -1466,14 +1579,18 @@ A.plOpen = el => {
   const n = el.dataset.n, c = cache.get('pl:' + (B.d && B.d.tab)), st = c && c.v[n];
   const p = scoutPlayers(B.d).find(x => x.name === n) || { name: n };
   if (!st) return toast('Stats still loading');
+  showPlayerSheet(n, st, p);
+};
+function showPlayerSheet(n, st, p) {
+  if (!st) return openSheet(`<h2>${h(n)}</h2><div class="small mute">No stats found for this player.</div>`);
   const rows = [['Appearances', st.apps], ['Starts', st.starts], ['Minutes', st.mins], ['Goals', st.goals + ' (xG ' + st.xg.toFixed(2) + ')'], ['Assists', st.assists + ' (xA ' + st.xa.toFixed(2) + ')'], ['Scored in', st.gamesScored + ' of ' + st.apps], ['Scored or assisted in', st.gamesGA + ' of ' + st.apps], ['Booked in', st.gamesBooked + ' of ' + st.apps], ['Yellows / reds', st.yellows + ' / ' + st.reds], ['Goals per 90', st.mins ? (90 * st.goals / st.mins).toFixed(2) : '-'], ['xG per 90', st.mins ? (90 * st.xg / st.mins).toFixed(2) : '-']];
   openSheet(`<h2>${h(n)}</h2><div class="small mute">${h(st.team)} · ${h(st.pos)} · ${h(st.status)}${st.news ? ': ' + h(st.news) : ''}</div>
     ${formStrip(st.form)}
     ${(st.form || []).length ? `<table class="t xs" style="margin-top:6px"><tr><th>Game</th><th class="r">Min</th><th class="r">G</th><th class="r">A</th><th class="r">xG</th><th class="r">Card</th></tr>${st.form.slice().reverse().map(f => `<tr><td>${h(f.opp)} (${f.home ? 'H' : 'A'})</td><td class="r">${f.min}</td><td class="r">${f.g || ''}</td><td class="r">${f.a || ''}</td><td class="r">${f.xg ? f.xg.toFixed(2) : ''}</td><td class="r">${f.r ? 'Red' : f.y ? 'Yellow' : ''}</td></tr>`).join('')}</table>` : ''}
     <table class="t" style="margin-top:10px">${rows.map(r => `<tr><td class="mute">${r[0]}</td><td class="r b">${h(r[1])}</td></tr>`).join('')}</table>
     <div class="mks" style="margin-top:10px">${['score', 'sa', 'card'].filter(k => p[k]).map(k => `<div class="mk"><div class="tiny mute">${{ score: 'Score', sa: 'Score or assist', card: 'Booked' }[k]}</div><b>${h(p[k])}</b> <span class="tiny mute">${h(p[k + 'Fair'] || p[k === 'sa' ? 'saFair' : k + 'Fair'] || '')}</span></div>`).join('')}</div>
-    <div style="height:12px"></div><button class="btn wide ghost" data-act="closeSheet">Close</button>`);
-};
+    <div style="height:12px"></div>${st.team ? `<a class="btn wide ghost" href="#team/${encodeURIComponent(st.team)}" style="margin-bottom:8px">${h(st.team)} team page</a>` : ''}<button class="btn wide ghost" data-act="closeSheet">Close</button>`);
+}
 
 /* ---------- adding legs from scouting, and the slip bar ---------- */
 A.scAdd = el => {
@@ -1501,7 +1618,7 @@ function slipBar(d) {
     <div class="tiny" style="opacity:.8">Model ${h(ch)}${be !== null ? ' · odds need ' + be.toFixed(1) + '%' : ''}${B.dirty ? ' · not saved' : ''}</div></div>
     ${B.dirty ? '<button class="btn sm green" data-act="saveSlip">Save</button>' : ''}<a class="btn sm ghost" href="#b/${encodeURIComponent(d.tab)}">Bet</a></div>`;
 }
-function buzz(ms) { try { if (localStorage.getItem('bc_haptics') !== 'off' && navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+function buzz(ms) { try { if (localStorage.getItem('bc_haptics') !== 'off' && navigator.vibrate) navigator.vibrate(ms || 15); } catch (e) {} }
 function teamLink(n) { return n ? `<a class="tl" href="#team/${encodeURIComponent(n)}">${h(n)}</a>` : ''; }
 
 /* ================= builder: scouting and slip ================= */
@@ -1537,7 +1654,7 @@ function drawBuilder(d) {
   if (!B.draft) { B.draft = draftFrom(d); B.dirty = false; }
   const s = d.scouting, dr = B.draft;
   const started = d.status !== 'Not started';
-  let html = `<div class="card"><div class="row between"><div class="b" style="font-size:17px">${h(d.home)} v ${h(d.away)}</div>${started ? `<a class="pill n" href="#m/${encodeURIComponent(d.tab)}" style="text-decoration:none">${h(d.status)}</a>` : ''}</div>
+  let html = `<div class="card"><div class="row between"><div class="b" style="font-size:17px">${teamLink(d.home)} v ${teamLink(d.away)}</div>${started ? `<a class="pill n" href="#m/${encodeURIComponent(d.tab)}" style="text-decoration:none">${h(d.status)}</a>` : ''}</div>
     <div class="small mute">${h(d.kickoffText)}</div>
   </div>`;
 
@@ -1594,6 +1711,7 @@ function drawBuilder(d) {
   }).join('') + (s.topThree ? `<div class="small mute" style="margin-top:8px">${h(s.topThree)}</div>` : '') : '<div class="mute small">The sheet is still working these out. Pull to refresh in a minute.</div>') + '</div>';
 
   html += `<a class="btn ghost wide sm" href="#sc/${encodeURIComponent(d.tab)}">Full scouting report</a>`;
+  if (!d.legs.some(l => l.type) && !money2(d.money.stake)) html += `<button class="btn ghost wide sm" data-act="delDraft" style="margin-top:8px">Delete this empty builder</button>`;
   html = betNav(d, 'b') + html;
   $('#view').innerHTML = html;
 }
@@ -1610,6 +1728,10 @@ function markDirty() {
   const b = document.querySelector('[data-act="saveSlip"]');
   if (b) { b.classList.remove('ghost'); b.classList.add('green'); b.textContent = 'Save to sheet'; }
 }
+A.delDraft = el => {
+  if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Tap again to delete ' + B.tab + ' from the sheet'; return; }
+  busy(el, async () => { await api('deleteDraft', { tab: B.tab }); localStorage.removeItem('bc_c_home'); toast(B.tab + ' deleted'); go('#bets'); });
+};
 A.ghost = el => { B.draft.ghost = !B.draft.ghost; el.classList.toggle('on', B.draft.ghost); markDirty(); };
 A.freeBet = el => { B.draft.free = !B.draft.free; el.classList.toggle('on', B.draft.free); markDirty(); };
 A.delLeg = el => { B.draft.legs.splice(Number(el.dataset.i), 1); B.dirty = true; drawBuilder(B.d); };
@@ -1994,6 +2116,7 @@ function viewInsights() {
         <div class="small">${h(T.edge.verdict.split('. ').slice(0, 2).join('. '))}.</div></a>`;
     } else html += skeleton(2);
     html += `<div class="sec">Your betting</div><div class="card flat list menu">
+      ${menuItem('#ins/charts', 'legs', 'Charts', 'P/L over time, by legs and type, where bets die, calibration')}
       ${menuItem('#ins/edge', 'edge', 'Edge check', 'Expected v actual, is the model right, profit by market')}
       ${menuItem('#ins/legs', 'legs', 'Suggested legs', 'Hit rates by market and by confidence')}
       ${menuItem('#ins/ledger', 'ledger', 'Leg ledger', 'Every suggested leg, bet by bet')}</div>`;
@@ -2012,6 +2135,7 @@ function viewInsights() {
 }
 function viewInsightPage(kind, idx) {
   R.routeKey = 'ins:' + kind + (idx || '');
+  if (kind === 'charts') { setTitle('Charts', true); return drawCharts(); }
   const titles = { edge: 'Edge check', legs: 'Suggested legs', ledger: 'Leg ledger', ratings: 'Team ratings', refs: 'Referees' };
   setTitle(titles[kind] || 'Insights', true);
   if (kind === 'ratings') { $('#view').innerHTML = `<div id="ratingsBox">${skeleton(4)}</div>`; return drawRatings(); }
@@ -2032,6 +2156,61 @@ function viewInsightPage(kind, idx) {
   });
 }
 function viewTracker() { go('#insights'); }
+
+/* ---------- charts ---------- */
+const CH = { range: 'all', type: 'all', free: 'in' };
+function parseDay(x) { const t = Date.parse(x); return isNaN(t) ? null : t; }
+function hbars(items, money) {
+  if (!items.length) return '<div class="small mute">Nothing to show yet.</div>';
+  const mx = Math.max(...items.map(i => Math.abs(i.v)), 0.01), neg = items.some(i => i.v < 0);
+  return items.map(i => {
+    const w = 100 * Math.abs(i.v) / mx * (neg ? 0.5 : 1), left = neg ? (i.v < 0 ? 50 - w : 50) : 0;
+    return `<div class="hb"><div class="row between tiny"><span>${h(i.l)}${i.n !== undefined ? ` <span class="mute">${h(i.n)}</span>` : ''}</span><b class="${money ? (i.v < 0 ? 'neg' : 'pos') : ''}">${money ? (i.v < 0 ? '-' : '') + '£' + Math.abs(i.v).toFixed(2) : h(i.t || i.v)}</b></div>
+      <div class="hbt">${neg ? '<span class="mid"></span>' : ''}<i style="left:${left}%;width:${w}%;background:${money ? (i.v < 0 ? 'var(--red)' : 'var(--green)') : 'var(--accent)'}"></i></div></div>`;
+  }).join('');
+}
+A.chF = el => { CH[el.dataset.k] = el.dataset.v; drawCharts(); };
+async function drawCharts() {
+  R.routeKey = 'ins:charts';
+  let H0 = (cache.get('home') || {}).v, T = (cache.get('tracker') || {}).v, X = (cache.get('insights') || {}).v;
+  if (!H0) { $('#view').innerHTML = skeleton(4); try { H0 = await api('home'); cache.set('home', H0); } catch (e) { $('#view').innerHTML = '<div class="err">' + h(e.message) + '</div>'; return; } }
+  const now = Date.now(), since = { all: 0, d30: now - 30 * 864e5, d7: now - 7 * 864e5 }[CH.range];
+  let bets = H0.bets.filter(b => /^(won|lost)/i.test(b.outcome)).map(b => ({ ...b, t: parseDay(b.date), plv: money2(b.pl), stk: money2(b.stake) }));
+  bets = bets.filter(b => (b.t || 0) >= since).filter(b => CH.type === 'all' || b.type.toLowerCase() === CH.type).filter(b => CH.free === 'in' || b.stk > 0);
+  bets.sort((a, b) => (a.t || 0) - (b.t || 0));
+  const seg = (k, opts) => `<div class="seg" style="margin-bottom:8px">${opts.map(([v, l]) => `<button class="${CH[k] === v ? 'on' : ''}" data-act="chF" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
+  let html = seg('range', [['all', 'All time'], ['d30', '30 days'], ['d7', '7 days']]) + seg('type', [['all', 'All bets'], ['builder', 'Builders'], ['acca', 'Accas']]) + seg('free', [['in', 'Free bets in'], ['out', 'Free bets out']]);
+  const tot = bets.reduce((a, b) => a + b.plv, 0), staked = bets.reduce((a, b) => a + b.stk, 0);
+  html += `<div class="tiles"><div class="tile"><div class="k">Bets</div><div class="v">${bets.length}</div></div><div class="tile"><div class="k">Staked</div><div class="v">£${staked.toFixed(2)}</div></div><div class="tile"><div class="k">P/L</div><div class="v ${tot < 0 ? 'neg' : 'pos'}">${tot < 0 ? '-' : ''}£${Math.abs(tot).toFixed(2)}</div></div></div>`;
+  if (bets.length > 1) {
+    let run = 0; const pts = bets.map(b => (run += b.plv));
+    const W = 320, Hh = 130, lo = Math.min(0, ...pts), hi = Math.max(0, ...pts), sp = hi - lo || 1;
+    const x = i => 10 + i * (W - 20) / (pts.length - 1), y = v => 8 + (hi - v) * (Hh - 24) / sp;
+    html += `<div class="card"><div class="b">Running P/L</div><svg viewBox="0 0 ${W} ${Hh}" style="width:100%;height:auto;display:block;margin-top:6px"><line x1="10" x2="${W - 10}" y1="${y(0)}" y2="${y(0)}" stroke="currentColor" stroke-opacity=".2" stroke-dasharray="3 3"/>
+      <path d="${pts.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join(' ')}" fill="none" stroke="${tot < 0 ? 'var(--red)' : 'var(--green)'}" stroke-width="2.4"/>
+      ${pts.map((v, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.2" fill="${bets[i].plv > 0 ? 'var(--green)' : 'var(--ink)'}"/>`).join('')}
+      <text x="10" y="${Hh - 2}" font-size="9" fill="currentColor" opacity=".55">${h(bets[0].date)}</text><text x="${W - 10}" y="${Hh - 2}" font-size="9" text-anchor="end" fill="currentColor" opacity=".55">${h(bets[bets.length - 1].date)}</text></svg></div>`;
+  }
+  const by = key => { const m = {}; bets.forEach(b => { const k = key(b); (m[k] = m[k] || { l: k, v: 0, c: 0 }); m[k].v += b.plv; m[k].c++; }); return Object.values(m).map(x => ({ l: x.l, v: x.v, n: x.c + ' bet' + (x.c > 1 ? 's' : '') })); };
+  html += `<div class="card"><div class="b" style="margin-bottom:6px">P/L by number of legs</div>${hbars(by(b => b.legs + ' legs').sort((a, b) => parseInt(a.l) - parseInt(b.l)), true)}</div>`;
+  if (CH.type === 'all') html += `<div class="card"><div class="b" style="margin-bottom:6px">Builders v accas</div>${hbars(by(b => b.type + 's'), true)}</div>`;
+  if (X) {
+    const k = insightSections(X.rows).find(x => /^Killer legs/i.test(x.title));
+    if (k) { const rows = k.rows.slice(1).filter(r => r[0] && Number(r[1]) > 0).map(r => ({ l: r[0], v: Number(r[1]), t: r[1] + ' (' + (r[4] || '') + ' fail)' })).sort((a, b) => b.v - a.v); html += `<div class="card"><div class="b">Where bets die</div><div class="tiny mute" style="margin-bottom:6px">Legs that lost, by market, all time</div>${hbars(rows, false)}</div>`; }
+  }
+  if (T && T.edge) {
+    const bands = T.edge.bands.filter(b => b.band !== 'All legs' && Number(b.sugN));
+    html += `<div class="card"><div class="b">Does the model's chance come true?</div><div class="tiny mute" style="margin-bottom:6px">Suggested legs: dots on the diagonal mean the model is right. Size shows how many legs.</div>
+      <svg viewBox="0 0 220 220" style="width:70%;max-width:260px;display:block;margin:0 auto"><rect x="20" y="10" width="190" height="190" fill="none" stroke="currentColor" stroke-opacity=".2"/><line x1="20" y1="200" x2="210" y2="10" stroke="currentColor" stroke-opacity=".3" stroke-dasharray="4 3"/>
+      ${bands.map(b => { const mx = pct(b.sugModel), ac = pct(b.sugIn); return mx === null || ac === null ? '' : `<circle cx="${20 + 1.9 * mx}" cy="${200 - 1.9 * ac}" r="${4 + Math.sqrt(Number(b.sugN)) * 1.6}" fill="var(--accent)" fill-opacity=".55"/>`; }).join('')}
+      <text x="115" y="216" font-size="9" text-anchor="middle" fill="currentColor" opacity=".6">Model said</text><text x="8" y="105" font-size="9" text-anchor="middle" fill="currentColor" opacity=".6" transform="rotate(-90 8 105)">Came in</text></svg></div>`;
+    const mk = T.edge.markets.map(m => ({ l: m.market, v: money2(m.sugMargin), n: m.sugN + ' legs' })).filter(m => m.n !== '0 legs').sort((a, b) => b.v - a.v);
+    if (mk.length) html += `<div class="card"><div class="b">Profit by market, £1 a leg</div><div class="tiny mute" style="margin-bottom:6px">Suggested legs, after a typical bookie margin</div>${hbars(mk, true)}</div>`;
+  }
+  if (R.routeKey === 'ins:charts') $('#view').innerHTML = html;
+  if (!T) api('tracker').then(d => { cache.set('tracker', d); if (R.routeKey === 'ins:charts') drawCharts(); }).catch(() => {});
+  if (!X) api('insights').then(d => { cache.set('insights', d); if (R.routeKey === 'ins:charts') drawCharts(); }).catch(() => {});
+}
 async function drawRatings(fresh) {
   const box = () => $('#ratingsBox');
   const c = cache.get('ratings');
