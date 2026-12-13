@@ -62,6 +62,7 @@ var BC_READ = {
 var BC_WRITE = {
   event: bcEvent_,
   undo: bcUndo_,
+  editEvent: bcEditEvent_,
   clock: bcClock_,
   legs: bcLegs_,
   lineup: bcLineup_,
@@ -268,6 +269,8 @@ function bcBuilder_(tab) {
       chanceNow: cell(64, 4), range: cell(64, 14),
       modelLinked: cell(66, 4), implied: cell(67, 4), verdict: cell(68, 4), story: cell(69, 3)
     },
+    referee: /^Referee/.test(cell(26, 3)) ? cell(26, 4) : null,
+    referees: bcReferees_(),
     commentary: cell(66, 13),
     lineups: { home: side(3), away: side(13) },
     squads: bcSquads_([home, away]),
@@ -276,6 +279,13 @@ function bcBuilder_(tab) {
     clock: bcGetJson_('BC_CLOCK_' + tab, {}),
     events: bcEventLog_(tab).slice(-12)
   };
+}
+
+function bcReferees_() {
+  var sh = SpreadsheetApp.getActive().getSheetByName('Referees');
+  if (!sh) return [];
+  return sh.getRange('A6:F60').getDisplayValues().filter(function (r) { return r[0] && !/^Waiting/.test(r[0]); })
+    .map(function (r) { return { name: r[0], games: r[1], cards: r[4], factor: r[5] }; });
 }
 
 function bcSquads_(teams) {
@@ -321,7 +331,25 @@ function bcAcca_(tab) {
 function bcTracker_() {
   var sh = SpreadsheetApp.getActive().getSheetByName('Leg tracker');
   if (!sh) throw new Error('No Leg tracker tab');
-  return { summary: bcTrim_(sh.getRange('B4:K26').getDisplayValues()), ledger: bcTrim_(sh.getRange('B30:K90').getDisplayValues()).filter(function (r) { return r[0]; }) };
+  var edge = SpreadsheetApp.getActive().getSheetByName('Edge check');
+  return { edge: edge ? bcEdge_(edge) : null, summary: bcTrim_(sh.getRange('B4:K26').getDisplayValues()), ledger: bcTrim_(sh.getRange('B30:K90').getDisplayValues()).filter(function (r) { return r[0]; }) };
+}
+
+function bcEdge_(sh) {
+  var top = sh.getRange('B4:N6').getDisplayValues();
+  var cal = sh.getRange('O10:U23').getDisplayValues();
+  var mk = sh.getRange('O29:W43').getDisplayValues();
+  var bets = sh.getRange('B10:M90').getDisplayValues().filter(function (r) { return r[0] && r[5]; });
+  return {
+    tiles: [[top[0][0], top[1][0]], [top[0][2], top[1][2]], [top[0][4], top[1][4]], [top[0][6], top[1][6]], [top[0][8], top[1][8]], [top[0][10], top[1][10]], [top[0][12], top[1][12]]],
+    verdict: top[2][0],
+    bands: cal.slice(0, 9).map(function (r) { return { band: r[0], sugN: r[1], sugModel: r[2], sugIn: r[3], yourN: r[4], yourModel: r[5], yourIn: r[6] }; }),
+    skill: { sug: cal[12][1], yours: cal[12][4] },
+    calNote: cal[13][0],
+    markets: mk.slice(0, 13).map(function (r) { return { market: r[0], sugN: r[1], sugFair: r[3], sugMargin: r[4], yourN: r[5], yourFair: r[7], yourMargin: r[8] }; }).filter(function (m) { return Number(m.sugN) || Number(m.yourN); }),
+    marketTotal: mk[13],
+    run: bets.map(function (r) { return { tab: r[0], exp: r[9], act: r[10] }; })
+  };
 }
 
 function bcTrophy_() {
@@ -437,6 +465,77 @@ function bcUndo_(p) {
   return { undone: last.desc };
 }
 
+/* Deletes any logged entry, or changes its minute, even if later entries touched the same cells.
+ * Minutes in a cell are a comma list ("12', 67'"), counters are numbers and sub cells hold one value.
+ * The change is applied to the cell now and to the "before" values later entries kept for undo,
+ * so undoing those later entries still works afterwards. */
+function bcEditEvent_(p) {
+  var tab = p.tab, sh = bcSheet_(tab), name = 'BC_EV_' + tab;
+  var list = bcGetJson_(name, []);
+  var idx = -1;
+  for (var i = 0; i < list.length; i++) if (idx < 0 && String(list[i].t) === String(p.t)) idx = i;
+  if (idx < 0) throw new Error('That entry is no longer in the log');
+  var ev = list[idx], later = list.slice(idx + 1), op = p.op === 'minute' ? 'minute' : 'delete';
+  var norm = function (x) { return String(x).replace(/['\s]/g, ''); };
+  var items = function (x) { return String(x == null ? '' : x).split(',').map(function (y) { return y.trim(); }).filter(String); };
+  var oldMin = String(ev.desc).split(' ')[0];
+  var newMin = String(p.minute || '').trim().replace(/'+$/, '');
+  if (op === 'minute') {
+    if (!newMin) throw new Error('Enter the new minute');
+    newMin += "'";
+  }
+  ev.changes.forEach(function (c) {
+    var rg = sh.getRange(c.a1);
+    var after = [];
+    later.forEach(function (e) { e.changes.forEach(function (lc) { if (lc.a1 === c.a1) after.push(lc); }); });
+    var cur = rg.getFormula() || rg.getValue();
+    var mine = after.length ? after[0].prev : cur;
+    var T;
+    if (op === 'delete') {
+      if (!after.length) {
+        if (c.fmt) rg.setNumberFormat(c.fmt);
+        if (typeof c.prev === 'string' && c.prev.charAt(0) === '=') rg.setFormula(c.prev);
+        else rg.setValue(c.prev === null ? '' : c.prev);
+        return;
+      }
+      if (typeof mine === 'number' || (mine !== '' && !isNaN(Number(mine)) && !isNaN(Number(c.prev || 0)))) {
+        var delta = Number(mine) - Number(c.prev || 0);
+        T = function (x) { return (Number(x) || 0) - delta; };
+      } else {
+        var before = items(c.prev), added = items(mine);
+        before.forEach(function (b) { var k = added.indexOf(b); if (k >= 0) added.splice(k, 1); });
+        var token = added[0];
+        T = function (x) {
+          var a = items(x), k = -1;
+          for (var j = 0; j < a.length; j++) if (k < 0 && norm(a[j]) === norm(token)) k = j;
+          if (k >= 0) a.splice(k, 1);
+          return a.join(', ');
+        };
+      }
+    } else {
+      if (typeof mine === 'number') return;
+      T = function (x) {
+        if (typeof x === 'number') return x;
+        if (String(x).charAt(0) === '=') return x;
+        var a = items(x), k = -1;
+        for (var j = a.length - 1; j >= 0; j--) if (k < 0 && norm(a[j]) === norm(oldMin)) k = j;
+        if (k >= 0) a[k] = newMin;
+        return a.join(', ');
+      };
+    }
+    var next = T(cur);
+    if (String(next) !== String(cur)) {
+      if (typeof next === 'string') rg.setNumberFormat('@');
+      rg.setValue(next);
+    }
+    after.forEach(function (lc) { lc.prev = T(lc.prev); });
+  });
+  if (op === 'delete') list.splice(idx, 1);
+  else ev.desc = newMin + String(ev.desc).slice(oldMin.length);
+  bcSetJson_(name, list);
+  return { done: op === 'delete' ? 'Deleted: ' + ev.desc : 'Changed: ' + ev.desc };
+}
+
 function bcClock_(p) {
   var tab = p.tab, sh = bcSheet_(tab);
   var name = 'BC_CLOCK_' + tab;
@@ -522,6 +621,7 @@ function bcLegs_(p) {
   if (p.odds !== undefined) { var o = sh.getRange('N59'); o.setNumberFormat('@'); o.setValue(String(p.odds || '')); }
   if (p.ghost !== undefined) sh.getRange('D60').setValue(!!p.ghost);
   if (p.free !== undefined) sh.getRange('I60').setValue(!!p.free);
+  if (p.referee !== undefined && sh.getRange('C26').getFormula()) sh.getRange('D26').setValue(String(p.referee || ''));
   return { saved: legs.length };
 }
 

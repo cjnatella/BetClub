@@ -8,7 +8,9 @@ A home-screen app for the Bet Club sheet. The sheet stays the engine: every numb
 - **Match screen** (open any builder): a running clock started with one tap, then Half time, Second half, the added time from the board and Full time. Log goals with assists, cards, corners, subs, shots on target and own goals in three taps each, with Undo. It shows the live chance and fair cash out range, your legs with their status, a cash out check and the commentary.
 - **Acca screen**: fixtures coloured green, orange or red the same way as the sheet. Tap a status to change it, log scorers, check a cash out offer.
 - **Build**: start a new builder (it copies the Builder template), read the scouting, add suggested legs or your own, set stake, fractional odds and ghost leg, and pick both lineups from the squad lists.
-- **Tracker** and **Trophy**: the Leg tracker and Trophy room, laid out for a phone.
+- **Tracker** and **Trophy**: the Edge check (expected v actual P/L, calibration, profit by market), the Leg tracker and the Trophy room, laid out for a phone.
+- **Post-match review**: once every leg has settled, the match and acca screens explain which legs went, how the model rated them and whether the price was fair.
+- **Referee**: pick the referee on the Build screen and card chances use his card rate from the Referees tab.
 
 ## Setup (about five minutes, once)
 
@@ -45,7 +47,7 @@ Apps Script keeps serving the old version until you publish a new one: **Deploy 
 - **Clock**: tap **Match started** at kick-off. If you are late, pick "1 / 2 / 5 / 10 min ago" first. If the match is already running in the sheet, the app offers to pick the clock up from the sheet's minute. Second-half added time is optional: without it the model assumes 5.
 - **Kick-off lock**: when you tap Match started, the app freezes the pre-match suggested legs as plain values, so the Leg tracker always grades what was actually suggested.
 - **Lineups first**: goals and cards are written against players in the match centre, so add both lineups before kick-off (Build > the builder > Lineups).
-- **Undo** reverses the last entry logged from the app on that tab, one at a time (up to 40 back).
+- **Undo** reverses the last entry logged from the app on that tab, one at a time (up to 40 back). To fix an older entry, tap it in the timeline to change its minute or delete it; later entries are kept.
 - **Speed**: the sheet usually answers in two to five seconds. The app shows the last data it had straight away and refreshes in the background, and refreshes live screens every minute.
 - **Privacy**: the web app URL and key are stored only on your phone. The app's code holds no betting data.
 - New accas are still made with the Acca menu in the sheet. Once made, they appear in the app to follow live.

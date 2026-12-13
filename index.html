@@ -819,7 +819,7 @@ function drawMatch(d) {
       ${evBtn('undo', 'Undo', '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}
     </div>`;
     if (d.events && d.events.length) {
-      html += `<div class="card log" style="margin-top:12px">` + d.events.slice().reverse().map(e => `<div class="e"><span class="mute tiny" style="min-width:52px">${h(ago(e.t))}</span><span>${h(e.desc)}</span></div>`).join('') + '</div>';
+      html += `<div class="card log" style="margin-top:12px">` + d.events.slice().reverse().map(e => `<div class="e" data-act="evEdit" data-t="${h(e.t)}" role="button" style="cursor:pointer"><span class="mute tiny" style="min-width:52px">${h(ago(e.t))}</span><span class="grow">${h(e.desc)}</span><span class="mute tiny">Edit</span></div>`).join('') + '<div class="tiny mute" style="margin-top:6px">Tap any entry to change its minute or delete it.</div></div>';
     }
   }
 
@@ -831,6 +831,8 @@ function drawMatch(d) {
       ${d.money.didPay ? `<div class="small" style="margin-top:8px">${h(d.money.didPay)}</div>` : ''}
     </div>`;
   }
+  const rv = builderReview(d);
+  if (rv) html += `<div class="sec">Post-match review</div><div class="card">${rv.map((x, i) => `<div class="small" style="padding:6px 0;${i ? 'border-top:1px solid var(--line)' : ''}">${x}</div>`).join('')}</div>`;
   if (d.commentary) html += `<div class="sec">Commentary</div><div class="card small pre">${h(d.commentary)}</div>`;
   const hb = (cache.get('home') || { v: { bets: [] } }).v.bets.find(b => b.tab === d.tab);
   if (hb && /^(won|lost)/i.test(hb.outcome)) html += `<button class="btn wide" data-act="replay" data-tab="${h(d.tab)}" style="margin-bottom:8px">Show the result</button>`;
@@ -839,6 +841,50 @@ function drawMatch(d) {
   if (cs.phase !== 'pre') html += `<div style="text-align:center;margin-top:14px"><button class="btn ghost sm" data-act="resetClock">Started by mistake? Reset the clock</button></div>`;
   $('#view').innerHTML = html;
   tickClock();
+}
+/* Plain-English reviews once everything has settled. They return HTML lines, or null while still running. */
+function accaReview(d) {
+  const fx = d.fixtures.filter(f => f.pick);
+  if (!fx.length || !fx.every(f => /^(won|lost|void)/i.test(f.result || ''))) return null;
+  const pp = f => pct(f.pick === 'Home' ? f.pH : f.pick === 'Draw' ? f.pD : f.pA);
+  const nm = f => f.pick === 'Home' ? f.home : f.pick === 'Away' ? f.away : 'Draw in ' + f.home + ' v ' + f.away;
+  const lost = fx.filter(f => /^lost/i.test(f.result));
+  const out = [`<b>${lost.length ? 'Lost' : 'Landed'}:</b> ${fx.length - lost.length} of ${fx.length} picks came in.`];
+  if (lost.length) out.push('<b>' + (lost.length === 1 ? 'The pick that went' : 'The picks that went') + ':</b> ' + lost.map(f => h(nm(f)) + ' (' + h(f.hg) + '-' + h(f.ag) + (pp(f) !== null ? ', model ' + Math.round(pp(f)) + '%' : '') + ')').join('; ') + '.');
+  const m = pct(d.money.model), b = pct(d.money.implied);
+  if (m !== null && b !== null) out.push(`<b>Price:</b> the model gave the acca ${m.toFixed(1)}% against the ${b.toFixed(1)}% the odds needed. ` + (m / b >= 1.05 ? 'A fair-to-good price on the model.' : m / b >= 0.9 ? 'About a fair price.' : 'A short price on the model.'));
+  if (fx.length >= 5) out.push(`${fx.length} picks: every extra pick adds the bookie's margin again.`);
+  return out;
+}
+function builderReview(d) {
+  const legs = d.legs.filter(l => l.type);
+  if (!legs.length || !legs.every(l => /^(won|lost|void)/i.test(l.status))) return null;
+  const P = x => pct(x);
+  const lost = legs.filter(l => /^lost/i.test(l.status)), won = legs.filter(l => /^won/i.test(l.status));
+  const ghost = !!d.money.ghost, free = !!d.money.free;
+  const out = [];
+  const landed = lost.length === 0 || (ghost && lost.length === 1);
+  out.push(`<b>${landed ? 'Landed' : 'Lost'}:</b> ${won.length} of ${legs.length} legs came in${ghost ? ' (ghost leg on)' : ''}.`);
+  if (lost.length) {
+    out.push('<b>' + (lost.length === 1 ? 'The leg that went' : 'The legs that went') + ':</b> ' + lost.map(l => h(legLine(l)) + (P(l.model) !== null ? ` (model ${Math.round(P(l.model))}%)` : '')).join('; ') + '.');
+    const rated = legs.filter(l => P(l.model) !== null).sort((a, b) => P(a.model) - P(b.model));
+    if (rated.length > 1) {
+      const weakest = rated[0];
+      if (/^lost/i.test(weakest.status)) out.push(`The weakest leg on the model (${Math.round(P(weakest.model))}%) was one that lost. Without it the odds would have been shorter, but the bet would have had one less way to fail.`);
+      else if (lost.every(l => P(l.model) !== null && P(l.model) >= 60)) out.push('Every leg that lost was one the model rated 60% or better, so this looks more like bad luck than a bad pick.');
+    }
+  }
+  const m = pct(d.money.modelLinked), b = pct(d.money.implied);
+  if (m !== null && b !== null) {
+    const r = m / b;
+    out.push(`<b>Price:</b> the model gave the whole bet ${m.toFixed(1)}% against the ${b.toFixed(1)}% the odds needed. ` +
+      (r >= 2 || r <= 0.5 ? 'That gap is too big to trust either way: the model is probably missing something the bookie priced in.' : r >= 1.05 ? 'On the model it was a fair-to-good price.' : r >= 0.9 ? 'About a fair price.' : 'It was a short price before a ball was kicked.'));
+    const stake = free ? 0 : money2(d.money.stake), ret = money2(d.money.ret);
+    if (ret) { const ev = m / 100 * ret - stake; out.push(`On the model's numbers the bet was worth ${ev >= 0 ? '+' : '-'}£${Math.abs(ev).toFixed(2)} when placed${free ? ' (free bet, so nothing of yours at risk)' : ''}.`); }
+  }
+  if (legs.length >= 5) out.push(`${legs.length} legs is a lot: each extra leg adds the bookie's margin again.`);
+  if (d.money.story && /clash/i.test(d.money.story)) out.push('The story check flagged legs pulling against each other before kick-off.');
+  return out;
 }
 function evBtn(kind, label, svg) { return `<button class="evbtn" data-act="ev" data-kind="${kind}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${svg}</svg>${label}</button>`; }
 
@@ -946,6 +992,29 @@ A.undoGo = el => busy(el, async () => {
   await refreshMatch(true);
 });
 
+A.evEdit = el => {
+  const e = (M.d.events || []).find(x => String(x.t) === el.dataset.t);
+  if (!e) return toast('That entry has gone from the log');
+  const min = String(e.desc).split(' ')[0];
+  const hasMin = /\d/.test(min);
+  openSheet(`<h2>Edit entry</h2><div class="note">${h(e.desc)}</div>
+    ${hasMin ? `<label class="f" for="eeMin">Minute</label><input class="in" id="eeMin" value="${h(min.replace(/'$/, ''))}" autocomplete="off" inputmode="numeric">
+    <div style="height:10px"></div><button class="btn wide green" data-act="evEditGo" data-t="${h(e.t)}" data-op="minute">Change the minute</button><div style="height:8px"></div>` : ''}
+    <button class="btn wide red" data-act="evEditGo" data-t="${h(e.t)}" data-op="delete">Delete this entry</button><div style="height:8px"></div>
+    <button class="btn wide ghost" data-act="closeSheet">Keep it</button>
+    <div class="tiny mute" style="margin-top:10px">Later entries are kept. Deleting removes only what this entry added to the sheet.</div>`);
+};
+A.evEditGo = el => {
+  if (el.dataset.op === 'delete' && !el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Tap again to delete'; return; }
+  busy(el, async () => {
+    const p = { tab: M.tab, t: el.dataset.t, op: el.dataset.op };
+    if (p.op === 'minute') { p.minute = $('#eeMin').value.trim(); if (!p.minute) throw new Error('Enter the minute'); }
+    const r = await api('editEvent', p);
+    closeSheet(); toast(r.done);
+    await refreshMatch(true);
+  });
+};
+
 /* ---------- cash out ---------- */
 A.coCheck = el => busy(el, async () => {
   const v = $('#coOffer').value;
@@ -1009,6 +1078,8 @@ function drawAcca(d) {
       ${live ? `<div class="grid2" style="margin-top:10px"><button class="btn ghost sm" data-act="accaGoal" data-row="${f.row}" data-side="h">+ ${h(shortTeam(f.home))} goal</button><button class="btn ghost sm" data-act="accaGoal" data-row="${f.row}" data-side="a">+ ${h(shortTeam(f.away))} goal</button></div>` : ''}
     </div>`;
   }).join('');
+  const arv = accaReview(d);
+  if (arv) html += `<div class="sec">Post-match review</div><div class="card">${arv.map((x, i) => `<div class="small" style="padding:6px 0;${i ? 'border-top:1px solid var(--line)' : ''}">${x}</div>`).join('')}</div>`;
   if (d.events && d.events.length) html += `<div class="row between" style="margin:4px 4px 12px"><span class="small mute">Last: ${h(d.events[d.events.length - 1].desc)}</span><button class="btn ghost sm" data-act="accaUndo">Undo</button></div>`;
   html += `<div class="sec">Cash out</div><div class="card">
       <div class="row"><input class="in grow" id="coOffer" type="number" inputmode="decimal" step="0.01" placeholder="Offer on screen (£)" value="${h(String(m.offer || '').replace(/[£,]/g, ''))}"><button class="btn" data-act="coCheck">Check</button></div>
@@ -1135,7 +1206,8 @@ function draftFrom(d) {
     stake: String(d.money.stake || '').replace(/[£,]/g, ''),
     odds: d.money.odds || '',
     ghost: !!d.money.ghost,
-    free: !!d.money.free
+    free: !!d.money.free,
+    referee: d.referee === undefined ? null : d.referee
   };
 }
 function pickOptions(d, type) {
@@ -1172,6 +1244,9 @@ function drawBuilder(d) {
     </div>
     <div class="toggle"><div><div class="b">Ghost leg</div><div class="small mute">One leg can lose and the bet still pays</div></div><button class="sw ${dr.ghost ? 'on' : ''}" data-act="ghost" aria-label="Ghost leg"></button></div>
     <div class="toggle"><div><div class="b">Free bet</div><div class="small mute">Not your money: a win pays the winnings only, without the stake back</div></div><button class="sw ${dr.free ? 'on' : ''}" data-act="freeBet" aria-label="Free bet"></button></div>
+    ${dr.referee !== null && (d.referees || []).length ? `<label class="f" for="slRef" style="margin-top:10px">Referee</label>
+    <select class="in" id="slRef" data-act-input="slipRef"><option value="">Not picked (cards use team averages)</option>${d.referees.map(r => `<option value="${h(r.name)}" ${r.name === dr.referee ? 'selected' : ''}>${h(r.name)}: ${h(Number(r.cards).toFixed(1))} cards a game, x${h(Number(r.factor).toFixed(2))}</option>`).join('')}</select>
+    <div class="tiny mute" style="margin:4px 2px 10px">Appointments come out a few days before each round. Saving reprices the card legs.</div>` : ''}
     <button class="btn wide ${B.dirty ? 'green' : 'ghost'}" data-act="saveSlip">${B.dirty ? 'Save to sheet' : 'Saved'}</button>
   </div>`;
 
@@ -1225,6 +1300,7 @@ document.addEventListener('input', e => {
     B.draft.stake = $('#slStake').value; B.draft.odds = $('#slOdds').value;
     markDirty();
   }
+  if (e.target.dataset.actInput === 'slipRef' && B.draft) { B.draft.referee = e.target.value; markDirty(); }
 });
 function markDirty() {
   if (B.dirty) return;
@@ -1285,7 +1361,7 @@ A.saveSlip = el => busy(el, async () => {
   const dr = B.draft;
   if (dr.odds && !validFrac(dr.odds)) throw new Error('Odds need to be fractional, like 10/1, 9/2 or evens');
   if (dr.stake !== '' && !(Number(dr.stake) >= 0)) throw new Error('Check the stake');
-  await api('legs', { tab: B.tab, legs: dr.legs.map(l => ({ type: l.type, pick: l.pick, line: l.line, superSub: l.superSub })), stake: dr.stake, odds: dr.odds.trim(), ghost: dr.ghost, free: dr.free });
+  await api('legs', { tab: B.tab, legs: dr.legs.map(l => ({ type: l.type, pick: l.pick, line: l.line, superSub: l.superSub })), stake: dr.stake, odds: dr.odds.trim(), ghost: dr.ghost, free: dr.free, ...(dr.referee !== null ? { referee: dr.referee } : {}) });
   B.dirty = false; B.draft = null;
   toast('Saved. The sheet is rating your legs.');
   await load('b:' + B.tab, 'builder', { tab: B.tab }, drawBuilder, { quiet: true, noCache: true });
@@ -1552,6 +1628,46 @@ function trackerTable(rows) {
     </div>`;
   }).join('');
 }
+function edgeHtml(E) {
+  const t = E.tiles;
+  const tile = (k, v, cls) => `<div class="tile"><div class="k">${h(sentence(k))}</div><div class="v ${cls || ''}" style="font-size:${String(v).length > 8 ? 14 : 19}px">${h(v)}</div></div>`;
+  const neg = v => money2(v) < 0 ? 'neg' : 'pos';
+  let html = `<div class="sec">Edge check</div><div class="tiles">${tile(t[0][0], t[0][1])}${tile(t[1][0], Number(t[1][1]).toFixed(1))}${tile(t[2][0], t[2][1])}${tile(t[3][0], t[3][1], neg(t[3][1]))}${tile(t[4][0], t[4][1], neg(t[4][1]))}${tile('Luck', t[5][1], neg(t[5][1]))}</div>`;
+  if (t[6] && t[6][1]) html += `<div class="small mute" style="margin:-4px 4px 8px">Average chance, model v bookie: <b>${h(t[6][1])}</b></div>`;
+  html += `<div class="card small">${h(E.verdict)}</div>`;
+  const pts = E.run.map(r => ({ e: money2(r.exp), a: money2(r.act), tab: r.tab }));
+  if (pts.length > 1) {
+    const W = 320, H = 150, pad = 22, all = pts.flatMap(p => [p.e, p.a]).concat(0);
+    const lo = Math.min(...all), hi = Math.max(...all), span = hi - lo || 1;
+    const x = i => pad + i * (W - pad - 6) / (pts.length - 1), y = v => 8 + (hi - v) * (H - 30) / span;
+    const line = k => pts.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p[k]).toFixed(1)).join(' ');
+    html += `<div class="card"><div class="small b" style="margin-bottom:4px">Running P/L, bet by bet</div>
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Expected against actual profit and loss">
+        <line x1="${pad}" x2="${W - 6}" y1="${y(0)}" y2="${y(0)}" stroke="currentColor" stroke-opacity=".2" stroke-dasharray="3 3"/>
+        <text x="2" y="${y(0) + 4}" font-size="9" fill="currentColor" opacity=".6">£0</text>
+        <text x="2" y="${y(lo) + 4}" font-size="9" fill="currentColor" opacity=".6">${lo < 0 ? '-' : ''}£${Math.abs(Math.round(lo))}</text>
+        <path d="${line('e')}" fill="none" stroke="#8C99AD" stroke-width="2"/>
+        <path d="${line('a')}" fill="none" stroke="var(--ink)" stroke-width="2.4"/>
+      </svg>
+      <div class="row tiny" style="gap:14px;margin-top:4px"><span><i style="display:inline-block;width:12px;height:3px;background:#8C99AD;vertical-align:2px;margin-right:4px"></i>Expected on the model</span><span><i style="display:inline-block;width:12px;height:3px;background:var(--ink);vertical-align:2px;margin-right:4px"></i>Actual</span></div></div>`;
+  }
+  const bands = E.bands.filter(b => b.band !== 'All legs' && (Number(b.sugN) || Number(b.yourN)));
+  if (bands.length) {
+    const row = (lab, n, said, came) => !Number(n) ? '' : `<div class="row between tiny" style="margin-top:6px"><span>${lab} · ${h(n)}</span><span>came in <b>${h(came)}</b> · model ${h(said)}</span></div>
+      <div class="bar" style="margin-top:3px"><i style="width:${pct(came) || 0}%"></i>${pct(said) !== null ? `<b style="left:${pct(said)}%"></b>` : ''}</div>`;
+    html += `<div class="card"><div class="small b">Does the model's chance come true?</div><div class="tiny mute">Bar: how often legs landed. Tick: what the model said.</div>` +
+      bands.map(b => `<div style="padding:8px 0 4px;border-top:1px solid var(--line);margin-top:8px"><div class="small b">${h(b.band)}</div>${row('Suggested', b.sugN, b.sugModel, b.sugIn)}${row('Yours', b.yourN, b.yourModel, b.yourIn)}</div>`).join('') +
+      `<div class="small" style="margin-top:10px">${h(E.calNote)}</div></div>`;
+  }
+  if (E.markets.length) {
+    const cell = v => v === '' || v == null ? '<td class="r mute">-</td>' : `<td class="r ${money2(v) < 0 ? 'neg' : 'pos'}">${h(v)}</td>`;
+    html += `<div class="card"><div class="small b" style="margin-bottom:2px">Profit by market, £1 on every leg</div><div class="tiny mute" style="margin-bottom:6px">After a typical bookie margin. Above zero is where the model has earned some trust.</div>
+      <table class="t"><tr><th>Market</th><th class="r">Suggested</th><th class="r">Yours</th></tr>
+      ${E.markets.map(m => `<tr><td>${h(m.market)} <span class="tiny mute">${h(m.sugN)}/${h(m.yourN)}</span></td>${cell(m.sugMargin)}${cell(m.yourMargin)}</tr>`).join('')}
+      <tr><td class="b">All markets</td>${cell(E.marketTotal[4])}${cell(E.marketTotal[8])}</tr></table></div>`;
+  }
+  return html;
+}
 function drawTracker(d) {
   const S = d.summary;
   const lab = S[0], val = S[1];
@@ -1559,7 +1675,8 @@ function drawTracker(d) {
   const market = S.slice(5, 18), conf = S.slice(20, 23);
   const groups = {};
   d.ledger.forEach(r => { (groups[r[0]] = groups[r[0]] || []).push(r); });
-  let html = `<div class="tiles">${tiles}</div><div class="small" style="margin:-2px 4px 12px">${h(S[2][0])}</div>`;
+  let html = d.edge ? edgeHtml(d.edge) : '';
+  html += `<div class="sec">Suggested legs</div><div class="tiles">${tiles}</div><div class="small" style="margin:-2px 4px 12px">${h(S[2][0])}</div>`;
   html += `<div class="sec">By market</div><div class="card" style="padding-top:4px">${trackerTable(market)}<div class="tiny mute" style="margin-top:8px">The dark tick is what the model expected.</div></div>`;
   html += `<div class="sec">By confidence</div><div class="card" style="padding-top:4px">${trackerTable(conf)}</div>`;
   html += `<div class="sec">Team ratings</div><div id="ratingsBox">${skeleton(3).replace('class="card"', 'class="card" style="margin:0"')}</div>`;
@@ -2120,14 +2237,15 @@ async function resultInfo(bet) {
     if (acca) {
       const d = await api('acca', { tab: bet.tab });
       info.legs = d.fixtures.map(f => ({ desc: (f.pick === 'Home' ? f.home : f.pick === 'Away' ? f.away : 'Draw') + ' (' + teamCode(f.home) + ' ' + f.hg + '-' + f.ag + ' ' + teamCode(f.away) + ')', status: /^won/i.test(f.result) ? 'won' : /^lost/i.test(f.result) ? 'lost' : 'void' }));
-      info.sub = d.fixtures.length + '-fold acca';
+      info.sub = d.fixtures.length + '-fold acca'; info.d = d;
     } else {
       const d = await api('builder', { tab: bet.tab });
       info.sub = d.home + ' ' + (d.score.home || 0) + '-' + (d.score.away || 0) + ' ' + d.away;
-      info.ghost = !!d.money.ghost;
+      info.ghost = !!d.money.ghost; info.d = d;
       info.legs = d.legs.filter(l => l.type).map(l => ({ desc: legLine(l), status: /^won/i.test(l.status) ? 'won' : /^lost/i.test(l.status) ? 'lost' : 'void' }));
     }
   } catch (e) {}
+  try { if (info.d) info.review = acca ? accaReview(info.d) : builderReview(info.d); } catch (e) {}
   const lost = info.legs.filter(l => l.status === 'lost');
   if (info.kind === 'out') info.note = bet.status;
   else if (info.kind === 'won' && info.ghost && lost.length === 1) info.note = 'The ghost leg saved it: ' + lost[0].desc + ' lost and the bet still paid.';
@@ -2153,7 +2271,7 @@ function showSummary(info) {
   card.className = 'sumcard';
   card.innerHTML = `<div class="sheet2"><div class="sum-top"><div><div class="sum-res ${info.kind}">${h(label)}</div><div class="sum-meta">${h(info.title)}${info.sub ? ', ' + h(info.sub) : ''}</div></div></div>
     <div class="sum-meta">${h(free ? 'Free bet' : info.stake || '')} at ${h(info.odds || '')}${info.pl ? ', profit ' + h(info.pl) : ''}</div>
-    ${legs ? `<div class="sum-legs">${legs}</div>` : ''}${info.note ? `<div class="sum-note">${h(info.note)}</div>` : ''}
+    ${legs ? `<div class="sum-legs">${legs}</div>` : ''}${info.note ? `<div class="sum-note">${h(info.note)}</div>` : ''}${info.review && info.review.length > 2 ? `<div class="sum-note">${info.review.slice(2, 4).join(' ')}</div>` : ''}
     <div class="sum-btns"><button class="btn ghost" data-act="sumOpen" data-tab="${h(info.tab)}">Open bet</button><button class="btn" data-act="fxClose">Done</button></div></div>`;
   el.appendChild(card);
   const skip = el.querySelector('.fx-skip'); if (skip) skip.remove();
