@@ -560,7 +560,14 @@
   };
   W_.legs = async p => {
     const b = L.bet(p.tab);
-    b.legs = (p.legs || []).slice(0, 10).map(l => ({ type: l.type, pick: l.pick, line: l.line === '' || l.line == null ? '' : Number(l.line), superSub: E.isPlayerType(l.type) ? !!l.superSub : false }));
+    const old = b.legs || [];
+    b.legs = (p.legs || []).slice(0, 10).map(l => {
+      const nl = { type: l.type, pick: l.pick, line: l.line === '' || l.line == null ? '' : Number(l.line), superSub: E.isPlayerType(l.type) ? !!l.superSub : false };
+      // An unchanged leg keeps its frozen kick-off chance and, for imported bets, the sheet's result.
+      const same = old.find(o => o.type === nl.type && o.pick === nl.pick && String(o.line ?? '') === String(nl.line) && !!o.superSub === nl.superSub);
+      if (same) { if ('model' in same) nl.model = same.model; if ('final' in same) nl.final = same.final; }
+      return nl;
+    });
     if (p.stake !== undefined) b.stake = p.stake === '' ? '' : Number(p.stake);
     if (p.odds !== undefined) b.odds = String(p.odds || '');
     if (p.ghost !== undefined) b.ghost = !!p.ghost;
