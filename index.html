@@ -163,6 +163,20 @@ details.card[open] summary{margin-bottom:8px}
 .toast{position:fixed;left:50%;bottom:calc(var(--tab) + var(--safeB) + 14px);transform:translateX(-50%) translateY(20px);opacity:0;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;font-weight:600;z-index:80;transition:all .2s;max-width:90vw;pointer-events:none}
 .toast.on{opacity:1;transform:translateX(-50%)}
 .seg{display:flex;background:var(--soft);border-radius:12px;padding:3px;margin-bottom:12px}
+.subnav{display:flex;gap:6px;overflow-x:auto;margin:-2px -14px 12px;padding:0 14px 2px;scrollbar-width:none}
+.subnav::-webkit-scrollbar{display:none}
+.subnav a{flex:none;text-decoration:none;padding:8px 14px;border-radius:999px;font-size:14px;font-weight:700;background:var(--soft);color:var(--mute)}
+.subnav a.on{background:var(--navy);color:#fff}
+.menu .item .chev{color:var(--mute);font-size:20px;line-height:1}
+.menu .item .ico{width:34px;height:34px;border-radius:10px;background:var(--soft);display:flex;align-items:center;justify-content:center;flex:none}
+.menu .item .ico svg{width:19px;height:19px}
+details.more{border-top:1px solid var(--line);margin-top:12px;padding-top:4px}
+details.more summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;padding:8px 0;font-weight:700;font-size:14px}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::after{content:"+";color:var(--mute);font-size:18px}
+details.more[open] summary::after{content:"\2212"}
+.evgrid.more4{grid-template-columns:repeat(5,1fr)}
+.xs td,.xs th{font-size:12.5px}
 .seg button{flex:1;border:0;background:none;padding:9px;border-radius:10px;font-weight:700;font-size:14px;color:var(--mute)}
 .seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .player{display:flex;align-items:center;gap:10px;padding:11px 14px;border-top:1px solid var(--line)}
@@ -384,9 +398,9 @@ html.nosplash #splash{display:none}
 <main id="view"></main>
 
 <nav class="tabs" id="tabs">
-  <a href="#home" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Live</a>
-  <a href="#build" data-tab="build"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Build</a>
-  <a href="#tracker" data-tab="tracker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Tracker</a>
+  <a href="#home" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Today</a>
+  <a href="#bets" data-tab="bets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Bets</a>
+  <a href="#insights" data-tab="insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Insights</a>
   <a href="#trophy" data-tab="trophy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>Trophy</a>
 </nav>
 
@@ -397,7 +411,7 @@ html.nosplash #splash{display:none}
 
 <script>
 'use strict';
-const APP_VERSION = '9 (2 Dec, new match model)';
+const APP_VERSION = '10 (13 Dec, new layout)';
 /* ================= basics ================= */
 const $ = s => document.querySelector(s);
 const h = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -495,11 +509,11 @@ async function render() {
   clearTimers(); closeSheet();
   const r = parseHash();
   R.route = r.name; R.args = r.args;
-  const tabOf = { home: 'home', m: 'home', a: 'home', build: 'build', b: 'build', ab: 'build', lineup: 'build', tracker: 'tracker', trophy: 'trophy', settings: '' };
+  const tabOf = { home: 'home', bets: 'bets', build: 'bets', m: 'bets', a: 'bets', b: 'bets', ab: 'bets', lineup: 'bets', sc: 'bets', insights: 'insights', tracker: 'insights', ins: 'insights', trophy: 'trophy', settings: '' };
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tabOf[r.name]));
   window.scrollTo(0, 0);
   if (!store.url && !window.BC_MOCK && r.name !== 'settings') { return viewSetup(); }
-  const views = { home: viewHome, m: viewMatch, a: viewAcca, build: viewBuild, b: viewBuilder, ab: viewAccaBuild, lineup: viewLineup, tracker: viewTracker, trophy: viewTrophy, settings: viewSettings };
+  const views = { home: viewHome, bets: viewBets, build: viewBets, m: viewMatch, a: viewAcca, b: viewBuilder, ab: viewAccaBuild, lineup: viewLineup, sc: viewScout, insights: viewInsights, tracker: viewInsights, ins: viewInsightPage, trophy: viewTrophy, settings: viewSettings };
   (views[r.name] || viewHome)(...r.args);
 }
 window.addEventListener('hashchange', render);
@@ -615,40 +629,44 @@ function viewHome() {
   R.timers.push(setInterval(() => { if (!document.hidden && R.routeKey === 'home') load('home', 'home', {}, drawHome, {quiet: true, noCache: true}); }, 90000));
 }
 function betHref(tab, live) { return /^Acca /.test(tab) ? '#a/' + encodeURIComponent(tab) : (live ? '#m/' : '#b/') + encodeURIComponent(tab); }
+function betSub(b) {
+  const free = /^£?0(\.00)?$/.test(String(b.stake).trim());
+  return `${h(b.legs)} legs · ${h(free ? 'Free bet' : b.stake)} at ${h(b.odds)}`;
+}
 function drawHome(d) {
-  const L = d.stats.labels.filter(Boolean), V = d.stats.values.filter((x, i) => d.stats.labels[i]);
-  const tiles = L.map((k, i) => `<div class="tile"><div class="k">${h(sentence(k.replace(' (SETTLED)', '')))}</div><div class="v ${/PROFIT/.test(k) ? plClass(V[i]) : ''}">${h(V[i])}</div></div>`).join('');
+  const st = {}; d.stats.labels.forEach((k, i) => { if (k) st[k] = d.stats.values[i]; });
   const live = d.bets.filter(b => /live/i.test(b.outcome));
   const settled = d.bets.filter(b => /^(won|lost|void)/i.test(b.outcome));
   const known = new Set(d.bets.map(b => b.tab));
   const upcoming = d.bets.filter(b => !/^(won|lost|void|live)/i.test(b.outcome));
   const fresh = d.builders.filter(n => !known.has(n)).sort((a, b) => num(b) - num(a)).slice(0, 3);
-
-  let html = `<div class="tiles">${tiles}</div>`;
-  if (d.plText) html += `<div class="small mute" style="margin:-4px 4px 12px">${h(d.plText)}</div>`;
-
+  const pl = st['PROFIT / LOSS'] || '';
+  let html = `<div class="tiles">
+    <div class="tile"><div class="k">Profit / loss</div><div class="v ${plClass(pl)}">${h(pl || '-')}</div></div>
+    <div class="tile"><div class="k">Won - lost</div><div class="v">${h(st['WON - LOST'] || '-')}</div></div>
+    <div class="tile"><div class="k">Live</div><div class="v">${h(st['LIVE'] || '0')}</div></div></div>`;
+  html += `<div class="grid2" style="margin-bottom:6px"><button class="btn" data-act="newBuilder">New bet builder</button><button class="btn ghost" data-act="newAcca">New acca</button></div>`;
   html += '<div class="sec">Live now</div>';
   html += live.length ? live.map(b => `
     <a class="card" style="display:block;text-decoration:none" href="${betHref(b.tab, true)}">
       <div class="row between"><div class="b">${h(b.tab)}</div><span class="pill n">Live</span></div>
       <div class="small" style="margin:6px 0 8px">${statusPill(b.status)}</div>
-      <div class="row between small mute"><span>${h(b.legs)} legs · ${h(b.onTrack)} on track</span><span>${h(/^£?0(\.00)?$/.test(String(b.stake).trim()) ? 'Free bet' : b.stake)} at ${h(b.odds)} → <b class="pos">${h(b.potential)}</b></span></div>
-    </a>`).join('') : '<div class="card mute small">Nothing in play. When a match kicks off, open it from Coming up and tap Match started.</div>';
-
+      <div class="row between small mute"><span>${h(b.onTrack)} of ${h(b.legs)} on track</span><span>${h(b.odds)} → <b class="pos">${h(b.potential)}</b></span></div>
+    </a>`).join('') : '<div class="card mute small">Nothing in play right now.</div>';
   if (upcoming.length || fresh.length) {
     html += '<div class="sec">Coming up</div><div class="card flat list">';
-    html += upcoming.map(b => `<a class="item" href="${betHref(b.tab, true)}"><div class="grow"><div class="b">${h(b.tab)}</div><div class="small mute">${h(b.date)} · ${h(b.legs)} legs · ${h(b.odds)}</div></div>${statusPill(b.outcome)}</a>`).join('');
+    html += upcoming.map(b => `<a class="item" href="${betHref(b.tab, false)}"><div class="grow"><div class="b">${h(b.tab)}</div><div class="small mute">${h(b.date)} · ${betSub(b)}</div></div>${statusPill(b.outcome)}</a>`).join('');
     html += fresh.map(n => `<a class="item" href="#b/${encodeURIComponent(n)}"><div class="grow"><div class="b">${h(n)}</div><div class="small mute">No bet on it yet</div></div><span class="pill">Set up</span></a>`).join('');
     html += '</div>';
   }
-  if (d.form && d.form.length) html += `<div class="sec">Form</div><div class="card small">${d.form.map(h).join('<br>')}</div>`;
-  html += '<div class="sec">Recent results</div><div class="card flat list">' + (settled.slice(0, 12).map(b => `
-    <a class="item" href="${betHref(b.tab, true)}"><div class="grow"><div class="row between"><span class="b">${h(b.tab)}</span><span class="b ${plClass(b.pl)}">${h(b.pl)}</span></div>
-    <div class="small mute ellip">${h(b.date)} · ${h(b.status)}</div></div></a>`).join('') || '<div class="item mute">No settled bets yet</div>') + '</div>';
+  const last = settled[0];
+  if (last) html += `<div class="sec">Last result</div><a class="card" style="display:block;text-decoration:none" href="${betHref(last.tab, true)}"><div class="row between"><span class="b">${h(last.tab)}</span><span class="b ${plClass(last.pl)}">${h(last.pl)}</span></div><div class="small mute ellip">${h(last.date)} · ${h(last.status)}</div></a>`;
+  if (d.form && d.form.length) html += `<div class="small mute" style="margin:10px 4px">${d.form.map(h).join(' · ')}</div>`;
+  html += `<a class="btn ghost wide sm" href="#bets" style="margin-top:6px">All bets</a>`;
   $('#view').innerHTML = html;
   settleCheck(d);
 }
-function sentence(k) { k = String(k || ''); return k.charAt(0) + k.slice(1).toLowerCase(); }
+function sentence(k) { k = String(k || ''); return (k.charAt(0) + k.slice(1).toLowerCase()).replace(/\bp\/l\b/g, 'P/L').replace(/\bxg\b/g, 'xG').replace(/\bfpl\b/g, 'FPL').replace(/premier league/g, 'Premier League').replace(/\bv bookie\b/g, 'v bookie'); }
 function num(s) { const m = String(s).match(/(\d+)$/); return m ? Number(m[1]) : 0; }
 
 /* ================= match clock ================= */
@@ -788,6 +806,8 @@ function drawMatch(d) {
   </div>`;
 
   if (d.banner) html += `<div class="note small"><b>${h(d.banner)}</b></div>`;
+  const rv = builderReview(d), ended = cs.phase === 'ft';
+  if (rv) html += `<div class="sec">Post-match review</div><div class="card">${rv.map((x, i) => `<div class="small" style="padding:6px 0;${i ? 'border-top:1px solid var(--line)' : ''}">${x}</div>`).join('')}</div>`;
 
   const frac = cp === null ? 0 : Math.max(0, Math.min(1, cp / 100)), arcCol = cp === null ? 'var(--line)' : cp >= 40 ? 'var(--green)' : cp >= 15 ? 'var(--amber)' : 'var(--red)';
   html += `<div class="card">
@@ -806,39 +826,37 @@ function drawMatch(d) {
 
   if (cs.phase !== 'pre') {
     const noLineup = !d.lineups.home.starters.some(p => p.name) || !d.lineups.away.starters.some(p => p.name);
-    html += `<div class="sec">Log what happens</div>`;
+    html += `<div class="sec">${ended ? 'Match log' : 'Log what happens'}</div>`;
     if (noLineup) html += `<div class="note small">Add both lineups first so goals and cards go to the right players. <a href="#lineup/${encodeURIComponent(d.tab)}"><b>Add lineups</b></a></div>`;
-    html += `<div class="evgrid">
+    const grid = `<div class="evgrid more4">
       ${evBtn('goal', 'Goal', '<circle cx="12" cy="12" r="9"/><path d="M12 7l4 3-1.5 5h-5L8 10z"/>')}
       ${evBtn('card', 'Yellow', '<rect x="7" y="4" width="10" height="16" rx="1.5" fill="#E8B92F" stroke="#B88A10"/>')}
       ${evBtn('corner', 'Corner', '<path d="M5 21V3"/><path d="M5 4l9 3-9 3"/><path d="M5 21h14"/>')}
       ${evBtn('sub', 'Sub', '<path d="M7 7h11l-3-3M17 17H6l3 3"/>')}
-      ${evBtn('red', 'Red', '<rect x="7" y="4" width="10" height="16" rx="1.5" fill="#C9302C" stroke="#9A2B2B"/>')}
-      ${evBtn('sot', 'On target', '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>')}
-      ${evBtn('owngoal', 'Own goal', '<circle cx="12" cy="12" r="9"/><path d="M8 8l8 8M16 8l-8 8"/>')}
-      ${evBtn('undo', 'Undo', '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}
+      ${evBtn('more', 'More', '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>')}
     </div>`;
-    if (d.events && d.events.length) {
-      html += `<div class="card log" style="margin-top:12px">` + d.events.slice().reverse().map(e => `<div class="e" data-act="evEdit" data-t="${h(e.t)}" role="button" style="cursor:pointer"><span class="mute tiny" style="min-width:52px">${h(ago(e.t))}</span><span class="grow">${h(e.desc)}</span><span class="mute tiny">Edit</span></div>`).join('') + '<div class="tiny mute" style="margin-top:6px">Tap any entry to change its minute or delete it.</div></div>';
-    }
+    const evs = (d.events || []).slice().reverse();
+    const evRow = e => `<div class="e" data-act="evEdit" data-t="${h(e.t)}" role="button" style="cursor:pointer"><span class="mute tiny" style="min-width:52px">${h(ago(e.t))}</span><span class="grow">${h(e.desc)}</span><span class="mute tiny">Edit</span></div>`;
+    const logCard = evs.length ? `<div class="card log" style="margin-top:12px">${evs.slice(0, 3).map(evRow).join('')}
+      ${evs.length > 3 ? `<details><summary class="tiny b mute" style="cursor:pointer;padding:8px 0">All ${evs.length} entries</summary>${evs.slice(3).map(evRow).join('')}</details>` : ''}
+      <div class="tiny mute" style="margin-top:6px">Tap an entry to change its minute or delete it.</div></div>` : '';
+    html += ended ? `<details class="card"><summary>Add or fix an entry</summary>${grid}${logCard}</details>` : grid + logCard;
   }
 
-  if (legs.length && cs.phase !== 'pre') {
-    html += `<div class="sec">Cash out</div><div class="card">
+  if (legs.length && cs.phase !== 'pre' && !ended) {
+    html += `<details class="card" ${d.money.offer || d.money.cashed ? 'open' : ''}><summary>Cash out check${d.money.range ? `<span class="small mute" style="font-weight:500;margin-left:auto;margin-right:8px">fair ${h(String(d.money.range).split('·')[0].trim())}</span>` : ''}</summary>
       <div class="row"><input class="in grow" id="coOffer" type="number" inputmode="decimal" step="0.01" placeholder="Offer on screen (£)" value="${h(String(d.money.offer || '').replace(/[£,]/g, ''))}"><button class="btn" data-act="coCheck">Check</button></div>
       <div class="small" id="coReview" style="margin-top:10px">${h(d.money.review)}</div>
       <div class="row" style="margin-top:10px"><input class="in grow" id="coTook" type="number" inputmode="decimal" step="0.01" placeholder="Cashed out for (£)" value="${h(String(d.money.cashed || '').replace(/[£,]/g, ''))}"><button class="btn ghost" data-act="coTook">I took it</button></div>
       ${d.money.didPay ? `<div class="small" style="margin-top:8px">${h(d.money.didPay)}</div>` : ''}
-    </div>`;
+    </details>`;
   }
-  const rv = builderReview(d);
-  if (rv) html += `<div class="sec">Post-match review</div><div class="card">${rv.map((x, i) => `<div class="small" style="padding:6px 0;${i ? 'border-top:1px solid var(--line)' : ''}">${x}</div>`).join('')}</div>`;
-  if (d.commentary) html += `<div class="sec">Commentary</div><div class="card small pre">${h(d.commentary)}</div>`;
+  if (d.commentary) html += `<details class="card"><summary>Commentary</summary><div class="small pre">${h(d.commentary)}</div></details>`;
   const hb = (cache.get('home') || { v: { bets: [] } }).v.bets.find(b => b.tab === d.tab);
   if (hb && /^(won|lost)/i.test(hb.outcome)) html += `<button class="btn wide" data-act="replay" data-tab="${h(d.tab)}" style="margin-bottom:8px">Show the result</button>`;
   if (cs.phase === 'ft' || (legs.length && legs.every(l => /^(won|lost|void)/i.test(l.status)))) settleSoon();
-  html += `<div class="row" style="gap:8px;margin-top:6px"><a class="btn ghost sm grow" href="#b/${encodeURIComponent(d.tab)}">Bet and scouting</a><a class="btn ghost sm grow" href="#lineup/${encodeURIComponent(d.tab)}">Lineups</a></div>`;
-  if (cs.phase !== 'pre') html += `<div style="text-align:center;margin-top:14px"><button class="btn ghost sm" data-act="resetClock">Started by mistake? Reset the clock</button></div>`;
+  if (cs.phase !== 'pre') html += `<button class="btn ghost wide sm" data-act="matchMenu" style="margin-top:6px">Match options</button>`;
+  html = betNav(d, 'm') + html;
   $('#view').innerHTML = html;
   tickClock();
 }
@@ -888,6 +906,10 @@ function builderReview(d) {
 }
 function evBtn(kind, label, svg) { return `<button class="evbtn" data-act="ev" data-kind="${kind}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${svg}</svg>${label}</button>`; }
 
+A.matchMenu = () => openSheet(`<h2>Match options</h2>
+  <button class="btn wide ghost" data-act="resetClock">Started by mistake? Reset the clock</button>
+  <div class="tiny mute" style="margin:6px 2px 12px">Sets the match back to Not started. Logged events stay.</div>
+  <button class="btn wide ghost" data-act="closeSheet">Close</button>`);
 A.resetClock = el => {
   if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Tap again: sets the match back to Not started'; return; }
   busy(el, async () => { const c = await api('clock', { tab: M.tab, phase: 'reset' }); M.d.clock = c; M.d.status = 'Not started'; toast('Clock reset'); refreshMatch(true); });
@@ -899,6 +921,12 @@ const EV_TITLE = { goal: 'Goal', card: 'Yellow card', red: 'Red card', corner: '
 A.ev = el => {
   const kind = el.dataset.kind;
   if (kind === 'undo') return undoPrompt();
+  if (kind === 'more') return openSheet(`<h2>More events</h2><div class="evgrid">
+      ${evBtn('red', 'Red', '<rect x="7" y="4" width="10" height="16" rx="1.5" fill="#C9302C" stroke="#9A2B2B"/>')}
+      ${evBtn('sot', 'On target', '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>')}
+      ${evBtn('owngoal', 'Own goal', '<circle cx="12" cy="12" r="9"/><path d="M8 8l8 8M16 8l-8 8"/>')}
+      ${evBtn('undo', 'Undo last', '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}
+    </div><div style="height:12px"></div><button class="btn wide ghost" data-act="closeSheet">Close</button>`);
   Object.assign(EV, { kind, side: null, player: null, assist: null, off: null, on: null, minute: clockState(M.d).minute || '' });
   evStep();
 };
@@ -1062,7 +1090,8 @@ function drawAcca(d) {
      <div><div class="tiny b mute">RETURNS</div><div class="b pos">${h(m.ret || '-')}</div></div></div>
      <div class="small" style="margin-top:10px"><span class="mute">Model</span> <b>${h(m.model)}</b> <span class="mute">v bookie</span> <b>${h(m.implied)}</b></div>
      ${m.verdict ? `<div class="small mute">${h(m.verdict)}</div>` : ''}</div>`;
-  html += `<a class="btn ghost wide sm" href="#ab/${encodeURIComponent(d.tab)}" style="margin-bottom:4px">Edit picks, odds and stake</a>`;
+  const arv = accaReview(d), allEnded = d.fixtures.length && d.fixtures.every(f => f.status === 'Ended');
+  if (arv) html += `<div class="sec">Post-match review</div><div class="card">${arv.map((x, i) => `<div class="small" style="padding:6px 0;${i ? 'border-top:1px solid var(--line)' : ''}">${x}</div>`).join('')}</div>`;
   html += '<div class="sec">Fixtures</div>';
   html += d.fixtures.map(f => {
     const live = f.status === 'Underway';
@@ -1078,18 +1107,17 @@ function drawAcca(d) {
       ${live ? `<div class="grid2" style="margin-top:10px"><button class="btn ghost sm" data-act="accaGoal" data-row="${f.row}" data-side="h">+ ${h(shortTeam(f.home))} goal</button><button class="btn ghost sm" data-act="accaGoal" data-row="${f.row}" data-side="a">+ ${h(shortTeam(f.away))} goal</button></div>` : ''}
     </div>`;
   }).join('');
-  const arv = accaReview(d);
-  if (arv) html += `<div class="sec">Post-match review</div><div class="card">${arv.map((x, i) => `<div class="small" style="padding:6px 0;${i ? 'border-top:1px solid var(--line)' : ''}">${x}</div>`).join('')}</div>`;
   if (d.events && d.events.length) html += `<div class="row between" style="margin:4px 4px 12px"><span class="small mute">Last: ${h(d.events[d.events.length - 1].desc)}</span><button class="btn ghost sm" data-act="accaUndo">Undo</button></div>`;
-  html += `<div class="sec">Cash out</div><div class="card">
+  if (!allEnded) html += `<details class="card" ${m.offer || m.cashed ? 'open' : ''}><summary>Cash out check</summary>
       <div class="row"><input class="in grow" id="coOffer" type="number" inputmode="decimal" step="0.01" placeholder="Offer on screen (£)" value="${h(String(m.offer || '').replace(/[£,]/g, ''))}"><button class="btn" data-act="coCheck">Check</button></div>
       <div class="small" id="coReview" style="margin-top:10px">${h(m.review)}</div>
       <div class="row" style="margin-top:10px"><input class="in grow" id="coTook" type="number" inputmode="decimal" step="0.01" placeholder="Cashed out for (£)" value="${h(String(m.cashed || '').replace(/[£,]/g, ''))}"><button class="btn ghost" data-act="coTook">I took it</button></div>
-      ${m.didPay ? `<div class="small" style="margin-top:8px">${h(m.didPay)}</div>` : ''}</div>`;
-  if (d.commentary) html += `<div class="sec">Commentary</div><div class="card small pre">${h(d.commentary)}</div>`;
+      ${m.didPay ? `<div class="small" style="margin-top:8px">${h(m.didPay)}</div>` : ''}</details>`;
+  if (d.commentary) html += `<details class="card"><summary>Commentary</summary><div class="small pre">${h(d.commentary)}</div></details>`;
   const hb = (cache.get('home') || { v: { bets: [] } }).v.bets.find(b => b.tab === d.tab);
   if (hb && /^(won|lost)/i.test(hb.outcome)) html += `<button class="btn wide" data-act="replay" data-tab="${h(d.tab)}">Show the result</button>`;
   if (d.fixtures.length && d.fixtures.every(f => f.status === 'Ended')) settleSoon();
+  html = betNav(d, 'a') + html;
   $('#view').innerHTML = html;
 }
 A.accaStatus = el => {
@@ -1151,22 +1179,30 @@ A.accaUndo = el => busy(el, async () => {
 });
 
 /* ================= build tab ================= */
-function viewBuild() {
+const BL = { f: 'open' };
+function viewBets() {
   R.routeKey = 'home';
-  setTitle('Build', false);
-  const draw = d => {
-    const known = {}; d.bets.forEach(b => known[b.tab] = b);
-    const open = d.builders.filter(n => !known[n] || !/^(won|lost|void)/i.test(known[n].outcome)).sort((a, b) => num(b) - num(a));
-    const accas = d.accas.filter(n => !known[n] || !/^(won|lost|void)/i.test(known[n].outcome));
-    let html = `<div class="grid2" style="margin-bottom:14px"><button class="btn" data-act="newBuilder">New bet builder</button><button class="btn" data-act="newAcca">New acca</button></div>`;
-    html += '<div class="sec">Open builders</div><div class="card flat list">' + (open.map(n => {
-      const b = known[n];
-      return `<a class="item" href="#b/${encodeURIComponent(n)}"><div class="grow"><div class="b">${h(n)}</div><div class="small mute">${b ? h(b.date) + ' · ' + h(b.legs) + ' legs · ' + h(b.odds) : 'No bet yet'}</div></div>${b ? statusPill(b.outcome) : '<span class="pill">Draft</span>'}</a>`;
-    }).join('') || '<div class="item mute">None open</div>') + '</div>';
-    if (accas.length) html += '<div class="sec">Open accas</div><div class="card flat list">' + accas.sort((a, b) => num(b) - num(a)).map(n => { const b = known[n]; return `<a class="item" href="#ab/${encodeURIComponent(n)}"><div class="grow"><div class="b">${h(n)}</div><div class="small mute">${b ? h(b.date) + ' · ' + h(b.legs) + ' picks · ' + h(b.odds) : 'No picks yet'}</div></div>${b ? statusPill(b.outcome) : '<span class="pill">Draft</span>'}</a>`; }).join('') + '</div>';
-    $('#view').innerHTML = html;
-  };
-  load('home', 'home', {}, draw);
+  setTitle('Bets', false);
+  load('home', 'home', {}, drawBets);
+}
+A.betsFilter = el => { BL.f = el.dataset.v; const c = cache.get('home'); if (c) drawBets(c.v); };
+function drawBets(d) {
+  const known = {}; d.bets.forEach(b => known[b.tab] = b);
+  const drafts = d.builders.concat(d.accas).filter(n => !known[n]).map(n => ({ tab: n, draft: true }));
+  const isOpen = b => b.draft || !/^(won|lost|void)/i.test(b.outcome);
+  let list = d.bets.concat(drafts);
+  if (BL.f === 'open') list = list.filter(isOpen);
+  if (BL.f === 'settled') list = list.filter(b => !isOpen(b));
+  list = list.filter(b => b.draft).concat(list.filter(b => !b.draft && isOpen(b)), list.filter(b => !b.draft && !isOpen(b)));
+  let html = `<div class="grid2" style="margin-bottom:12px"><button class="btn" data-act="newBuilder">New bet builder</button><button class="btn ghost" data-act="newAcca">New acca</button></div>`;
+  html += `<div class="seg">${[['open', 'Open'], ['settled', 'Settled'], ['all', 'All']].map(([k, l]) => `<button class="${BL.f === k ? 'on' : ''}" data-act="betsFilter" data-v="${k}">${l}</button>`).join('')}</div>`;
+  html += '<div class="card flat list">' + (list.map(b => {
+    if (b.draft) return `<a class="item" href="${/^Acca /.test(b.tab) ? '#ab/' : '#b/'}${encodeURIComponent(b.tab)}"><div class="grow"><div class="b">${h(b.tab)}</div><div class="small mute">No bet on it yet</div></div><span class="pill">Draft</span></a>`;
+    const done = /^(won|lost|void)/i.test(b.outcome);
+    return `<a class="item" href="${betHref(b.tab, /live/i.test(b.outcome) || done)}"><div class="grow"><div class="row between"><span class="b">${h(b.tab)}</span>${done ? `<span class="b ${plClass(b.pl)}">${h(b.pl)}</span>` : statusPill(b.outcome)}</div>
+      <div class="small mute ellip">${h(b.date)} · ${betSub(b)}${done ? ' · ' + h(b.status) : ''}</div></div></a>`;
+  }).join('') || '<div class="item mute">Nothing here</div>') + '</div>';
+  $('#view').innerHTML = html;
 }
 A.newBuilder = async () => {
   let teams = (cache.get('teams') || {}).v;
@@ -1191,6 +1227,39 @@ A.newBuilderGo = el => busy(el, async () => {
   Object.keys(localStorage).filter(x => x === 'bc_c_home').forEach(x => localStorage.removeItem(x));
   go('#b/' + encodeURIComponent(r.tab));
 });
+
+/* ================= bet screens: section bar ================= */
+function betNav(d, cur) {
+  const t = encodeURIComponent(d.tab);
+  const items = /^Acca /.test(d.tab) ? [['ab', 'Picks and stake'], ['a', 'Live']] : [['b', 'Bet'], ['m', 'Match'], ['lineup', 'Lineups'], ['sc', 'Scouting']];
+  return `<nav class="subnav">${items.map(([k, l]) => `<a class="${k === cur ? 'on' : ''}" href="#${k}/${t}">${l}</a>`).join('')}</nav>`;
+}
+function viewScout(tab) {
+  B.tab = tab;
+  R.routeKey = 'b:' + tab;
+  setTitle(tab, true);
+  load(R.routeKey, 'builder', { tab }, drawScout);
+}
+function scoutingHtml(d) {
+  const s = d.scouting;
+  const tbl = (rows, cols) => `<table class="t"><tr>${cols.map((c, i) => `<th class="${i ? 'r' : ''}">${c}</th>`).join('')}</tr>${rows.filter(r => r[0]).map(r => `<tr>${r.map((c, i) => `<td class="${i ? 'r' : ''}">${h(c)}</td>`).join('')}</tr>`).join('')}</table>`;
+  let html = `<details class="card" open><summary>Result and goals</summary>
+    ${tbl(s.result, ['Result', 'Chance', 'Fair', 'Read'])}
+    <div class="small" style="margin:8px 0"><span class="mute">Expected:</span> ${h(s.expected)}<br><span class="mute">Likeliest:</span> ${h(s.likeliest)}</div>
+    ${tbl(s.goals, ['Goals', 'Chance', 'Fair', 'Read'])}</details>`;
+  html += `<details class="card" open><summary>Corners and cards</summary>${tbl(s.cornersCards, ['Market', 'Chance', 'Fair', 'Read'])}
+    <div class="small" style="margin-top:8px">${s.perGame.filter(r => r[0]).map(r => `<span class="mute">${h(r[0])}:</span> ${h(r[1])}`).join('<br>')}</div></details>`;
+  html += `<details class="card"><summary>Players: goals</summary>${tbl(s.scorers, ['Player', 'Score', 'Odds', 'S or A', 'Odds'])}</details>`;
+  html += `<details class="card"><summary>Players: cards</summary>${tbl(s.carders, ['Player', 'Card', 'Odds', 'Record'])}</details>`;
+  if (s.teamNews) html += `<details class="card"><summary>Team news</summary><div class="small pre">${h(s.teamNews)}</div></details>`;
+  if (s.note) html += `<div class="small mute" style="margin:6px 4px">${h(s.note)}</div>`;
+  return html;
+}
+function drawScout(d) {
+  let html = `<div class="card"><div class="b" style="font-size:17px">${h(d.home)} v ${h(d.away)}</div><div class="small mute">${h(d.kickoffText)}${d.referee ? ' · Referee ' + h(d.referee) : ''}</div></div>` + scoutingHtml(d);
+  html = betNav(d, 'sc') + html;
+  $('#view').innerHTML = html;
+}
 
 /* ================= builder: scouting and slip ================= */
 const B = {};
@@ -1227,7 +1296,6 @@ function drawBuilder(d) {
   const started = d.status !== 'Not started';
   let html = `<div class="card"><div class="row between"><div class="b" style="font-size:17px">${h(d.home)} v ${h(d.away)}</div>${started ? `<a class="pill n" href="#m/${encodeURIComponent(d.tab)}" style="text-decoration:none">${h(d.status)}</a>` : ''}</div>
     <div class="small mute">${h(d.kickoffText)}</div>
-    ${!started ? `<div class="row" style="gap:8px;margin-top:10px"><a class="btn sm grow" href="#m/${encodeURIComponent(d.tab)}">Open match screen</a><a class="btn ghost sm grow" href="#lineup/${encodeURIComponent(d.tab)}">Lineups</a></div>` : ''}
   </div>`;
 
   // slip
@@ -1242,11 +1310,13 @@ function drawBuilder(d) {
       <div><label class="f" for="slStake">Stake (£)</label><input class="in" id="slStake" type="number" inputmode="decimal" step="0.01" value="${h(dr.stake)}" data-act-input="slip"></div>
       <div><label class="f" for="slOdds">Odds (fractional)</label><input class="in" id="slOdds" type="text" autocomplete="off" placeholder="e.g. 10/1" value="${h(dr.odds)}" data-act-input="slip"></div>
     </div>
+    <details class="more" ${dr.ghost || dr.free || dr.referee ? 'open' : ''}><summary>More options${[dr.ghost ? 'ghost leg' : '', dr.free ? 'free bet' : '', dr.referee ? 'referee ' + dr.referee : ''].filter(Boolean).map(x => ' · ' + x).join('')}</summary>
     <div class="toggle"><div><div class="b">Ghost leg</div><div class="small mute">One leg can lose and the bet still pays</div></div><button class="sw ${dr.ghost ? 'on' : ''}" data-act="ghost" aria-label="Ghost leg"></button></div>
     <div class="toggle"><div><div class="b">Free bet</div><div class="small mute">Not your money: a win pays the winnings only, without the stake back</div></div><button class="sw ${dr.free ? 'on' : ''}" data-act="freeBet" aria-label="Free bet"></button></div>
     ${dr.referee !== null && (d.referees || []).length ? `<label class="f" for="slRef" style="margin-top:10px">Referee</label>
     <select class="in" id="slRef" data-act-input="slipRef"><option value="">Not picked (cards use team averages)</option>${d.referees.map(r => `<option value="${h(r.name)}" ${r.name === dr.referee ? 'selected' : ''}>${h(r.name)}: ${h(Number(r.cards).toFixed(1))} cards a game, x${h(Number(r.factor).toFixed(2))}</option>`).join('')}</select>
     <div class="tiny mute" style="margin:4px 2px 10px">Appointments come out a few days before each round. Saving reprices the card legs.</div>` : ''}
+    </details>
     <button class="btn wide ${B.dirty ? 'green' : 'ghost'}" data-act="saveSlip">${B.dirty ? 'Save to sheet' : 'Saved'}</button>
   </div>`;
 
@@ -1280,19 +1350,8 @@ function drawBuilder(d) {
       ${inSlip ? '<span class="pill g">In bet</span>' : `<button class="btn ghost sm" data-act="addSug" data-i="${s.suggested.indexOf(x)}">Add</button>`}</div>`;
   }).join('') + (s.topThree ? `<div class="small mute" style="margin-top:8px">${h(s.topThree)}</div>` : '') : '<div class="mute small">The sheet is still working these out. Pull to refresh in a minute.</div>') + '</div>';
 
-  // scouting
-  const tbl = (rows, cols) => `<table class="t"><tr>${cols.map((c, i) => `<th class="${i ? 'r' : ''}">${c}</th>`).join('')}</tr>${rows.filter(r => r[0]).map(r => `<tr>${r.map((c, i) => `<td class="${i ? 'r' : ''}">${h(c)}</td>`).join('')}</tr>`).join('')}</table>`;
-  html += '<div class="sec">Scouting</div>';
-  html += `<details class="card" open><summary>Result and goals</summary>
-    ${tbl(s.result, ['Result', 'Chance', 'Fair', 'Read'])}
-    <div class="small" style="margin:8px 0"><span class="mute">Expected:</span> ${h(s.expected)}<br><span class="mute">Likeliest:</span> ${h(s.likeliest)}</div>
-    ${tbl(s.goals, ['Goals', 'Chance', 'Fair', 'Read'])}</details>`;
-  html += `<details class="card"><summary>Corners and cards</summary>${tbl(s.cornersCards, ['Market', 'Chance', 'Fair', 'Read'])}
-    <div class="small" style="margin-top:8px">${s.perGame.filter(r => r[0]).map(r => `<span class="mute">${h(r[0])}:</span> ${h(r[1])}`).join('<br>')}</div></details>`;
-  html += `<details class="card"><summary>Players: goals</summary>${tbl(s.scorers, ['Player', 'Score', 'Odds', 'S or A', 'Odds'])}</details>`;
-  html += `<details class="card"><summary>Players: cards</summary>${tbl(s.carders, ['Player', 'Card', 'Odds', 'Record'])}</details>`;
-  if (s.teamNews) html += `<details class="card"><summary>Team news</summary><div class="small pre">${h(s.teamNews)}</div></details>`;
-  if (s.note) html += `<div class="small mute" style="margin:6px 4px">${h(s.note)}</div>`;
+  html += `<a class="btn ghost wide sm" href="#sc/${encodeURIComponent(d.tab)}">Full scouting report</a>`;
+  html = betNav(d, 'b') + html;
   $('#view').innerHTML = html;
 }
 document.addEventListener('input', e => {
@@ -1372,7 +1431,7 @@ const LU = {};
 function viewLineup(tab) {
   LU.tab = tab; LU.side = 'home'; LU.sel = null;
   R.routeKey = 'b:' + tab;
-  setTitle('Lineups', true);
+  setTitle(tab, true);
   load(R.routeKey, 'builder', { tab }, d => { if (!LU.dirty) LU.sel = null; drawLineup(d); });
 }
 function drawLineup(d) {
@@ -1393,7 +1452,7 @@ function drawLineup(d) {
   const order = n => tagOf(n) === 'xi' ? 0 : tagOf(n) === 'bench' ? 1 : 2;
   const list = squad.slice().sort((a, b) => order(a) - order(b) || (tagOf(a) === 'xi' ? sel.xi.indexOf(a) - sel.xi.indexOf(b) : tagOf(a) === 'bench' ? sel.subs.indexOf(a) - sel.subs.indexOf(b) : 0));
   const mine = new Set(d.legs.filter(l => PLAYER_TYPES.includes(l.type)).map(l => l.pick));
-  $('#view').innerHTML = `
+  $('#view').innerHTML = betNav(d, 'lineup') + `
     <div class="seg"><button class="${LU.side === 'home' ? 'on' : ''}" data-act="luSide" data-v="home">${h(shortTeam(d.home))}</button><button class="${LU.side === 'away' ? 'on' : ''}" data-act="luSide" data-v="away">${h(shortTeam(d.away))}</button></div>
     <div class="row between" style="margin:0 4px 8px"><span class="small"><b class="${sel.xi.length === 11 ? 'pos' : ''}">XI ${sel.xi.length}/11</b> · <b>Bench ${sel.subs.length}/9</b></span><span class="tiny mute">Tap: XI, bench, out</span></div>
     <div class="card flat">${list.map(n => { const t = tagOf(n); return `<div class="player" data-act="luTap" data-n="${h(n)}" style="cursor:pointer"><span class="tag ${t}">${t === 'xi' ? 'XI' : t === 'bench' ? 'BENCH' : '-'}</span><span class="grow">${h(n)}${mine.has(n) ? '<span class="dot" title="In your bet"></span>' : ''}</span></div>`; }).join('') || '<div class="player mute">No squad list for this team in the sheet</div>'}</div>
@@ -1499,7 +1558,7 @@ function drawAccaBuild(d) {
   if (!AB.draft) AB.draft = abDraftFrom(d);
   const dr = AB.draft;
   const started = dr.rows.some(r => r.status && r.status !== 'Not started');
-  let html = `<div class="card"><div class="row between"><div><div class="b" style="font-size:17px">${h(d.tab)}</div><div class="small mute">${h(d.money.date || '')} · ${dr.rows.length} games</div></div><a class="btn ghost sm" href="#a/${encodeURIComponent(d.tab)}">Live screen</a></div></div>`;
+  let html = `<div class="card"><div class="row between"><div><div class="b" style="font-size:17px">${h(d.tab)}</div><div class="small mute">${h(d.money.date || '')} · ${dr.rows.length} games</div></div></div></div>`;
   html += `<div class="sec">Your picks${AB.dirty ? ' · not saved' : ''}</div>`;
   html += dr.rows.map((r, i) => {
     const rated = r.pH !== null && r.pH !== undefined && !dr.fixturesChanged;
@@ -1522,6 +1581,7 @@ function drawAccaBuild(d) {
     <div id="abCalc">${abCalcHtml()}</div>
     <div style="height:12px"></div><button class="btn wide ${AB.dirty ? 'green' : 'ghost'}" data-act="abSave">${AB.dirty ? 'Save to sheet' : 'Saved'}</button>
   </div>`;
+  html = betNav(d, 'ab') + html;
   $('#view').innerHTML = html;
 }
 function gapNote(dr) {
@@ -1588,12 +1648,102 @@ A.abSave = el => busy(el, async () => {
   await load('a:' + AB.tab, 'acca', { tab: AB.tab }, drawAccaBuild, { quiet: true, noCache: true });
 });
 
-/* ================= tracker ================= */
-function viewTracker() {
-  R.routeKey = 'tracker';
-  setTitle('Leg tracker', false);
-  load('tracker', 'tracker', {}, d => { drawTracker(d); drawRatings(); });
+/* ================= insights ================= */
+const INS_ICON = {
+  edge: '<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
+  legs: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  ledger: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  ratings: '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>',
+  refs: '<rect x="7" y="4" width="10" height="16" rx="1.5"/>',
+  x: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>'
+};
+function menuItem(href, icon, title, sub) {
+  return `<a class="item" href="${href}"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${INS_ICON[icon]}</svg></span><div class="grow"><div class="b">${h(title)}</div>${sub ? `<div class="small mute ellip">${h(sub)}</div>` : ''}</div><span class="chev">&rsaquo;</span></a>`;
 }
+/* Splits the sheet's Insights tab into its sections: a title row in capitals, then table rows and notes. */
+function insightSections(rows) {
+  const out = []; let cur = null;
+  const isTitle = c => c[0] && c.slice(1).every(x => !x) && /[A-Z]{3}/.test(c[0]) && c[0] === c[0].toUpperCase() && !/^[\d£%.\-+ ]+$/.test(c[0]);
+  rows.forEach(r => {
+    const c = r.map(x => String(x || '').trim());
+    if (!c.some(Boolean)) return;
+    if (isTitle(c)) {
+      const [t, sub] = c[0].split('|').map(x => x.trim());
+      if (t === 'INSIGHTS') return;
+      cur = { title: sentence(t), sub: sub ? sentence(sub) : '', rows: [], notes: [] }; out.push(cur); return;
+    }
+    if (!cur) return;
+    if (c.filter(Boolean).length === 1 && c[0] && c[0].length > 40) cur.notes.push(c[0]); else cur.rows.push(c);
+  });
+  return out.filter(x => x.rows.length || x.notes.length);
+}
+function sectionHtml(sec) {
+  const rows = sec.rows;
+  if (!rows.length) return sec.notes.map(n => `<div class="card small">${h(n)}</div>`).join('');
+  const w = Math.max(...rows.map(r => r.length));
+  const keep = []; for (let k = 0; k < w; k++) if (rows.some(r => r[k])) keep.push(k);
+  const head = rows[0].every(x => !x || x === x.toUpperCase()) && rows.length > 1;
+  const cell = (x, k) => `<td class="${k ? 'r' : ''}">${h(x || '').replace(/\n/g, '<br>')}</td>`;
+  let html = `<div class="card" style="overflow-x:auto"><table class="t xs">`;
+  if (head) html += `<tr>${keep.map((k, i) => `<th class="${i ? 'r' : ''}">${h(sentence(rows[0][k] || ''))}</th>`).join('')}</tr>`;
+  html += rows.slice(head ? 1 : 0).map(r => `<tr>${keep.map((k, i) => cell(r[k], i)).join('')}</tr>`).join('') + '</table>';
+  html += sec.notes.map(n => `<div class="small mute" style="margin-top:8px">${h(n)}</div>`).join('') + '</div>';
+  return html;
+}
+function viewInsights() {
+  R.routeKey = 'insights';
+  setTitle('Insights', false);
+  const draw = () => {
+    if (R.routeKey !== 'insights') return;
+    const T = (cache.get('tracker') || {}).v, X = (cache.get('insights') || {}).v;
+    let html = '';
+    if (T && T.edge) {
+      const t = T.edge.tiles, neg = v => money2(v) < 0 ? 'neg' : 'pos';
+      html += `<a class="card" href="#ins/edge" style="display:block;text-decoration:none"><div class="tiles" style="margin-bottom:8px">
+        <div class="tile"><div class="k">Expected P/L</div><div class="v ${neg(t[3][1])}">${h(t[3][1])}</div></div>
+        <div class="tile"><div class="k">Actual P/L</div><div class="v ${neg(t[4][1])}">${h(t[4][1])}</div></div>
+        <div class="tile"><div class="k">Luck</div><div class="v ${neg(t[5][1])}">${h(t[5][1])}</div></div></div>
+        <div class="small">${h(T.edge.verdict.split('. ').slice(0, 2).join('. '))}.</div></a>`;
+    } else html += skeleton(2);
+    html += `<div class="sec">Your betting</div><div class="card flat list menu">
+      ${menuItem('#ins/edge', 'edge', 'Edge check', 'Expected v actual, is the model right, profit by market')}
+      ${menuItem('#ins/legs', 'legs', 'Suggested legs', 'Hit rates by market and by confidence')}
+      ${menuItem('#ins/ledger', 'ledger', 'Leg ledger', 'Every suggested leg, bet by bet')}</div>`;
+    html += `<div class="sec">The model</div><div class="card flat list menu">
+      ${menuItem('#ins/ratings', 'ratings', 'Team ratings', 'Attack and defence, refreshed every morning')}
+      ${menuItem('#ins/refs', 'refs', 'Referees', 'Cards a game and the card factor builders use')}</div>`;
+    if (X) {
+      const secs = insightSections(X.rows);
+      html += `<div class="sec">Trends and records</div><div class="card flat list menu">${secs.map((x, i) => menuItem('#ins/x/' + i, 'x', x.title, x.sub || (x.notes[0] || '').slice(0, 70))).join('')}</div>`;
+    }
+    $('#view').innerHTML = html;
+  };
+  draw();
+  api('tracker').then(d => { cache.set('tracker', d); draw(); setSync(Date.now()); }).catch(e => toast(e.message, 4000));
+  api('insights').then(d => { cache.set('insights', d); draw(); }).catch(() => {});
+}
+function viewInsightPage(kind, idx) {
+  R.routeKey = 'ins:' + kind + (idx || '');
+  const titles = { edge: 'Edge check', legs: 'Suggested legs', ledger: 'Leg ledger', ratings: 'Team ratings', refs: 'Referees' };
+  setTitle(titles[kind] || 'Insights', true);
+  if (kind === 'ratings') { $('#view').innerHTML = `<div id="ratingsBox">${skeleton(4)}</div>`; return drawRatings(); }
+  if (kind === 'refs') return load(R.routeKey, 'referees', {}, d => {
+    $('#view').innerHTML = `<div class="card small mute">Cards shown this season by each referee. The card factor is how far above or below average he runs, pulled towards average until he has refereed a few games. Pick him on a builder's Bet screen to reprice the card legs.</div>
+      <div class="card"><table class="t"><tr><th>Referee</th><th class="r">Games</th><th class="r">Cards</th><th class="r">Factor</th></tr>${d.map(r => `<tr><td>${h(r.name)}</td><td class="r">${h(r.games)}</td><td class="r">${h(Number(r.cards).toFixed(1))}</td><td class="r b ${Number(r.factor) > 1.05 ? 'warn' : ''}">x${h(Number(r.factor).toFixed(2))}</td></tr>`).join('')}</table></div>`;
+  });
+  if (kind === 'x') return load('insights', 'insights', {}, d => {
+    const sec = insightSections(d.rows)[Number(idx)];
+    if (!sec) { $('#view').innerHTML = '<div class="card mute">That section has moved. Go back and pick it again.</div>'; return; }
+    setTitle(sec.title, true);
+    $('#view').innerHTML = (sec.sub ? `<div class="small mute" style="margin:0 4px 10px">${h(sec.sub)}</div>` : '') + sectionHtml(sec);
+  });
+  load('tracker', 'tracker', {}, d => {
+    if (kind === 'edge') $('#view').innerHTML = d.edge ? edgeHtml(d.edge).replace('<div class="sec">Edge check</div>', '') : '<div class="card mute">Add the Edge check tab to the sheet first.</div>';
+    else if (kind === 'legs') $('#view').innerHTML = legsHtml(d);
+    else $('#view').innerHTML = ledgerHtml(d);
+  });
+}
+function viewTracker() { go('#insights'); }
 async function drawRatings(fresh) {
   const box = () => $('#ratingsBox');
   const c = cache.get('ratings');
@@ -1668,25 +1818,25 @@ function edgeHtml(E) {
   }
   return html;
 }
-function drawTracker(d) {
+function legsHtml(d) {
   const S = d.summary;
   const lab = S[0], val = S[1];
   const tiles = [0, 2, 4, 5, 7, 9].map(i => `<div class="tile"><div class="k">${h(sentence(lab[i]))}</div><div class="v" style="font-size:${String(val[i]).length > 8 ? 13 : 19}px">${h(val[i])}</div></div>`).join('');
   const market = S.slice(5, 18), conf = S.slice(20, 23);
-  const groups = {};
-  d.ledger.forEach(r => { (groups[r[0]] = groups[r[0]] || []).push(r); });
-  let html = d.edge ? edgeHtml(d.edge) : '';
-  html += `<div class="sec">Suggested legs</div><div class="tiles">${tiles}</div><div class="small" style="margin:-2px 4px 12px">${h(S[2][0])}</div>`;
+  let html = `<div class="tiles">${tiles}</div><div class="small" style="margin:-2px 4px 12px">${h(S[2][0])}</div>`;
   html += `<div class="sec">By market</div><div class="card" style="padding-top:4px">${trackerTable(market)}<div class="tiny mute" style="margin-top:8px">The dark tick is what the model expected.</div></div>`;
   html += `<div class="sec">By confidence</div><div class="card" style="padding-top:4px">${trackerTable(conf)}</div>`;
-  html += `<div class="sec">Team ratings</div><div id="ratingsBox">${skeleton(3).replace('class="card"', 'class="card" style="margin:0"')}</div>`;
-  html += '<div class="sec">Ledger</div>' + Object.keys(groups).map((g, gi) => {
+  return html;
+}
+function ledgerHtml(d) {
+  const groups = {};
+  d.ledger.forEach(r => { (groups[r[0]] = groups[r[0]] || []).push(r); });
+  return Object.keys(groups).map((g, gi) => {
     const rows = groups[g];
     const w = rows.filter(r => r[9] === 'Won').length, l = rows.filter(r => r[9] === 'Lost').length;
     return `<details class="card" ${gi === 0 ? 'open' : ''}><summary><span>${h(g)} <span class="small mute" style="font-weight:500">${h(rows[0][2])}</span></span><span class="small">${w}W ${l}L</span></summary>
       ${rows.map(r => `<div class="leg"><div class="n">${h(r[3])}</div><div class="grow"><div class="what">${h(r[4])}: ${h(r[5])}${r[6] ? ' ' + h(r[6]) : ''}</div><div class="small mute">${h(r[7])} · fair ${h(r[8])}</div></div>${legPill(r[9])}</div>`).join('')}</details>`;
-  }).join('');
-  $('#view').innerHTML = html;
+  }).join('') || '<div class="card mute">No suggested legs yet.</div>';
 }
 
 /* ================= trophy ================= */

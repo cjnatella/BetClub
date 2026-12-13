@@ -56,7 +56,15 @@ var BC_READ = {
   teams: bcTeams_,
   tracker: bcTracker_,
   trophy: bcTrophy_,
-  ratings: bcRatings_
+  ratings: bcRatings_,
+  referees: bcReferees_,
+  insights: function () {
+    var sh = SpreadsheetApp.getActive().getSheetByName('Insights');
+    if (!sh) return { rows: [] };
+    var rows = sh.getRange('B1:J' + Math.min(sh.getLastRow(), 260)).getDisplayValues();
+    while (rows.length && !rows[rows.length - 1].join('')) rows.pop();
+    return { rows: rows };
+  }
 };
 
 var BC_WRITE = {

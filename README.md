@@ -4,13 +4,16 @@ A home-screen app for the Bet Club sheet. The sheet stays the engine: every numb
 
 ## What it does
 
-- **Live**: your stats, bets in play, what is coming up and recent results.
-- **Match screen** (open any builder): a running clock started with one tap, then Half time, Second half, the added time from the board and Full time. Log goals with assists, cards, corners, subs, shots on target and own goals in three taps each, with Undo. It shows the live chance and fair cash out range, your legs with their status, a cash out check and the commentary.
-- **Acca screen**: fixtures coloured green, orange or red the same way as the sheet. Tap a status to change it, log scorers, check a cash out offer.
-- **Build**: start a new builder (it copies the Builder template), read the scouting, add suggested legs or your own, set stake, fractional odds and ghost leg, and pick both lineups from the squad lists.
-- **Tracker** and **Trophy**: the Edge check (expected v actual P/L, calibration, profit by market), the Leg tracker and the Trophy room, laid out for a phone.
-- **Post-match review**: once every leg has settled, the match and acca screens explain which legs went, how the model rated them and whether the price was fair.
-- **Referee**: pick the referee on the Build screen and card chances use his card rate from the Referees tab.
+Four tabs:
+
+- **Today**: profit and record, what is live, what is coming up and the last result. Start a new bet builder or acca from here.
+- **Bets**: every bet, filtered to Open, Settled or All. Each bet opens in sections along the top:
+  - Builders: **Bet** (legs, stake, odds, more options for ghost leg, free bet and referee, the value check and suggested legs), **Match** (clock, chance now, legs, logging, cash out check, commentary, post-match review), **Lineups** and **Scouting**.
+  - Accas: **Picks and stake**, and **Live**.
+- **Insights**: the luck-or-judgement headline, then pages for the Edge check, suggested legs, the leg ledger, team ratings, referees, and every section of the sheet's Insights tab (market scorecard, near misses, weekly stake limit, killer legs, team and player trends, card watch, key absences, cash out record).
+- **Trophy**: the Trophy room.
+
+On the Match section the four most used events (goal, yellow, corner, sub) are always on screen; red card, shot on target, own goal and undo are under More. Tap any timeline entry to change its minute or delete it. Reset the clock is under Match options.
 
 ## Setup (about five minutes, once)
 
