@@ -663,14 +663,35 @@ function bcLegs_(p) {
 
 function bcLineup_(p) {
   var sh = bcSheet_(p.tab), mc = bcMatchCentreRow_(sh);
+  // Goals, cards and subs sit on the same row as the player's name, so a player who is
+  // already listed keeps his row. New names only go into rows that are free or whose
+  // player has dropped out, and a row with anything logged against it is never reused.
   var put = function (col, team) {
     if (!team) return;
-    var xi = (team.xi || []).slice(0, 11), subs = (team.subs || []).slice(0, 9);
-    var a = [], b = [];
-    for (var i = 0; i < 11; i++) a.push([xi[i] || '']);
-    for (var j = 0; j < 9; j++) b.push([subs[j] || '']);
-    sh.getRange(mc + 5, col, 11, 1).setValues(a);
-    sh.getRange(mc + 17, col, 9, 1).setValues(b);
+    var blocks = [[mc + 5, 11, (team.xi || []).slice(0, 11)], [mc + 17, 9, (team.subs || []).slice(0, 9)]];
+    var cur = blocks.map(function (b) { return sh.getRange(b[0], col, b[1], 1).getDisplayValues().map(function (r) { return r[0]; }); });
+    var stats = blocks.map(function (b) { return sh.getRange(b[0], col + 1, b[1], 7).getFormulas().map(function (f, i) { return f; }); });
+    var vals = blocks.map(function (b) { return sh.getRange(b[0], col + 1, b[1], 7).getDisplayValues(); });
+    var used = function (bi, i) { for (var k = 0; k < 7; k++) if (!stats[bi][i][k] && String(vals[bi][i][k]).trim()) return true; return false; };
+    var key = function (n) { return bcNorm_(n); };
+    var incoming = {};
+    blocks.forEach(function (b, bi) { b[2].forEach(function (n) { if (n) incoming[key(n)] = bi; }); });
+    blocks.forEach(function (b, bi) {
+      var out = cur[bi].slice(), want = b[2].filter(String), placed = {};
+      // Keep players who are already in this block.
+      out.forEach(function (n, i) {
+        if (n && incoming[key(n)] === bi) placed[key(n)] = true;
+        else if (n && used(bi, i)) throw new Error(n + ' has events logged against him, so he can\'t be taken out of the line-up. Delete those entries first.');
+        else out[i] = '';
+      });
+      want.forEach(function (n) {
+        if (placed[key(n)]) return;
+        var i = out.indexOf('');
+        if (i < 0) throw new Error('Too many players for the ' + (bi ? 'bench' : 'starting XI'));
+        out[i] = n; placed[key(n)] = true;
+      });
+      sh.getRange(b[0], col, b[1], 1).setValues(out.map(function (n) { return [n]; }));
+    });
   };
   put(3, p.home);
   put(13, p.away);
