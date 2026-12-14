@@ -478,12 +478,12 @@ html.nosplash #splash{display:none}
 <div class="toast" id="toast"></div>
 <div class="fx" id="fx" aria-live="polite"></div>
 
-<script src="engine.js?v=17"></script>
-<script src="local.js?v=17"></script>
-<script src="analytics.js?v=17"></script>
+<script src="engine.js?v=18"></script>
+<script src="local.js?v=18"></script>
+<script src="analytics.js?v=18"></script>
 <script>
 'use strict';
-const APP_VERSION = '13 (14 Dec, shared match feed)';
+const APP_VERSION = '14 (14 Dec, change a match)';
 /* ================= basics ================= */
 const $ = s => document.querySelector(s);
 const h = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1809,7 +1809,7 @@ function drawBuilder(d) {
   const s = d.scouting, dr = B.draft;
   const started = d.status !== 'Not started';
   let html = `<div class="card"><div class="row between"><div class="b" style="font-size:17px">${teamLink(d.home)} v ${teamLink(d.away)}</div>${started ? `<a class="pill n" href="#m/${encodeURIComponent(d.tab)}" style="text-decoration:none">${h(d.status)}</a>` : ''}</div>
-    <div class="small mute">${h(d.kickoffText)}</div>
+    <div class="row between"><span class="small mute">${h(d.kickoffText || 'No kick-off time')}</span>${started ? '' : `<button class="btn ghost sm" data-act="editMatch">Change</button>`}</div>
   </div>`;
 
   // slip
@@ -1886,6 +1886,30 @@ A.delDraft = el => {
   if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Tap again to delete ' + B.tab; return; }
   busy(el, async () => { await api('deleteDraft', { tab: B.tab }); localStorage.removeItem('bc_c_home'); toast(B.tab + ' deleted'); go('#bets'); });
 };
+A.editMatch = async () => {
+  const d = B.d;
+  let teams = (cache.get('teams') || {}).v;
+  if (!teams) { try { teams = await api('teams'); cache.set('teams', teams); } catch (e) { return toast(e.message); } }
+  const opts = cur => teams.map(t => `<option${t === cur ? ' selected' : ''}>${h(t)}</option>`).join('');
+  const k = d.kickoffIso ? new Date(d.kickoffIso) : new Date();
+  const local = new Date(k.getTime() - k.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  openSheet(`<h2>Change the match</h2>
+    <label class="f" for="emH">Home team</label><select class="in" id="emH">${opts(d.home)}</select>
+    <label class="f" for="emA">Away team</label><select class="in" id="emA">${opts(d.away)}</select>
+    <label class="f" for="emK">Kick-off</label><input class="in" id="emK" type="datetime-local" value="${local}">
+    <div style="height:14px"></div><button class="btn wide" data-act="editMatchGo">Save</button>
+    <div class="small mute" style="margin-top:10px">Your legs and stake stay as they are. If you already have a bet on this match, the two will share it from now on.</div>`);
+};
+A.editMatchGo = el => busy(el, async () => {
+  const home = $('#emH').value, away = $('#emA').value, k = $('#emK').value;
+  if (!k) throw new Error('Enter the kick-off date and time');
+  if (B.dirty) throw new Error('Save your bet first, then change the match');
+  const r = await api('editMatch', { tab: B.tab, home, away, kickoff: new Date(k).toISOString() });
+  closeSheet(); B.draft = null;
+  localStorage.removeItem('bc_c_home');
+  toast(r.linked && r.linked.length ? 'Saved. Now sharing the match with ' + r.linked.join(' and ') : 'Match saved');
+  load('b:' + B.tab, 'builder', { tab: B.tab }, drawBuilder, { quiet: true, noCache: true });
+});
 A.ghost = el => { B.draft.ghost = !B.draft.ghost; el.classList.toggle('on', B.draft.ghost); markDirty(); };
 A.freeBet = el => { B.draft.free = !B.draft.free; el.classList.toggle('on', B.draft.free); markDirty(); };
 A.delLeg = el => { B.draft.legs.splice(Number(el.dataset.i), 1); B.dirty = true; drawBuilder(B.d); };

@@ -560,6 +560,26 @@
     if (tw.length) await mirror(tw[0], 'join');
     return { tab: id, linked: tw.map(t => t.id) };
   };
+  /** Fixes the teams or kick-off of a builder that hasn't started. Moving it onto a match you already follow joins it to that match. */
+  W_.editMatch = async p => {
+    const b = L.bet(p.tab);
+    if (b.type !== 'builder' || b.legacy) throw new Error('Only bet builders can be changed here');
+    if ((b.clock && b.clock.ko) || (b.events || []).length) throw new Error('This match has kicked off, so its teams and kick-off are fixed. Reset the clock on the Match tab first.');
+    const teams = R_.teams(), home = p.home || b.match.home, away = p.away || b.match.away;
+    if (teams.length && (teams.indexOf(home) < 0 || teams.indexOf(away) < 0)) throw new Error('Pick both teams from the list');
+    if (home === away) throw new Error('Pick two different teams');
+    const ko = p.kickoff ? new Date(p.kickoff) : null;
+    if (!ko || isNaN(ko)) throw new Error('Enter the kick-off date and time');
+    const oldH = b.match.home, oldA = b.match.away, teamsChanged = home !== oldH || away !== oldA;
+    (b.legs || []).forEach(l => { if (l.pick === oldH) l.pick = home; else if (l.pick === oldA) l.pick = away; });
+    if (teamsChanged) { b.lineups = { home: { xi: [], subs: [], nums: {} }, away: { xi: [], subs: [], nums: {} } }; delete b.shape; b.match.referee = ''; }
+    b.match.home = home; b.match.away = away; b.match.kickoff = ko.toISOString(); b.date = dayKey(ko);
+    delete b.feed; delete b.suggested; delete b.suggestedLocked;
+    await put(b);
+    const tw = twinsOf(b);
+    if (tw.length) await mirror(tw[0], 'join');
+    return { saved: true, linked: tw.map(t => t.id) };
+  };
   W_.legs = async p => {
     const b = L.bet(p.tab);
     const old = b.legs || [];
