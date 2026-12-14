@@ -364,7 +364,7 @@
       squads: { [home]: sq(home), [away]: sq(away) },
       picks, scouting: scouting(b, ctx), clock: b.clock || {}, shape: b.shape || null,
       heartbeat: heartbeat(b, K), events: (b.events || []).slice(-12).map(e => ({ t: e.t, desc: eventDesc(b, e) })),
-      free: !!b.free
+      free: !!b.free, linked: twinsOf(b).map(t => t.id), feedsAccas: accasFor(b).filter(a => { const l = feederOf(a, accaFixture(a, b)); return l && l.id === b.id; }).map(a => a.id)
     };
   }
 
@@ -474,7 +474,7 @@
       tab: b.id, banner: accaBanner(K),
       fixtures: K.fx.map(x => ({ row: x.row, ko: x.ko ? d2(new Date(x.ko).getHours()) + ':' + d2(new Date(x.ko).getMinutes()) : '', koIso: x.ko || '', home: x.home, hg: String(x.hg), ag: String(x.ag), away: x.away,
         pH: fmtPct0(x.pH), pD: fmtPct0(x.pD), pA: fmtPct0(x.pA), modelPick: x.modelPick || '', confidence: x.confidence || '', fair: x.fair || '', pick: x.pick || '', odds: x.odds || '', value: x.value,
-        status: x.status || 'Not started', result: x.result, homeScorers: x.homeScorers || '', awayScorers: x.awayScorers || '', settled: !!x.settled, live: fmtPct0(x.live) })),
+        status: x.status || 'Not started', result: x.result, homeScorers: x.homeScorers || '', awayScorers: x.awayScorers || '', settled: !!x.settled, live: fmtPct0(x.live), fedBy: (feederOf(b, b.fixtures.find(y => y.id === x.id) || x) || {}).id || '' })),
       squads, dateIso: b.date ? new Date(b.date).toISOString() : '',
       money: { date: fmtDate(b.date), stake: E.isNum(E.num(b.stake)) ? fmtMoney(E.num(b.stake)) : '', free: !!b.free, odds: b.odds || '', ret: fmtMoney(K.potential), model: fmtPct1(K.model), implied: fmtPct1(K.implied),
         verdict: E.isNum(K.model) && E.isNum(K.implied) ? (K.model > K.implied * 1.05 ? 'Good price: model rates it above the odds' : K.model >= K.implied * 0.9 ? 'About a fair price' : 'Short price: the odds are stingier than the model') + ' (' + fmtPct1(K.model) + ' v ' + fmtPct1(K.implied) + ')' : K.n ? 'Add the acca odds to compare' : '',
@@ -556,7 +556,9 @@
     const ko = p.kickoff ? new Date(p.kickoff) : null;
     await put({ id, type: 'builder', createdAt: new Date().toISOString(), date: dayKey(ko && !isNaN(ko) ? ko : new Date()), match: { home: p.home, away: p.away, kickoff: ko && !isNaN(ko) ? ko.toISOString() : '', referee: '' },
       legs: [], stake: '', odds: '', ghost: false, free: false, cashout: {}, lineups: { home: { xi: [], subs: [], nums: {} }, away: { xi: [], subs: [], nums: {} } }, events: [], clock: {}, heartbeat: [] });
-    return { tab: id };
+    const tw = twinsOf(L.bet(id));
+    if (tw.length) await mirror(tw[0], 'join');
+    return { tab: id, linked: tw.map(t => t.id) };
   };
   W_.legs = async p => {
     const b = L.bet(p.tab);
@@ -572,8 +574,10 @@
     if (p.odds !== undefined) b.odds = String(p.odds || '');
     if (p.ghost !== undefined) b.ghost = !!p.ghost;
     if (p.free !== undefined) b.free = !!p.free;
+    const refChanged = p.referee !== undefined && String(p.referee || '') !== String(b.match.referee || '');
     if (p.referee !== undefined) b.match.referee = String(p.referee || '');
     await put(b);
+    if (refChanged) await mirror(b, 'referee');
     return { saved: b.legs.length };
   };
   W_.cashout = async p => {
@@ -606,7 +610,8 @@
       });
     }
     await put(b);
-    return { saved: true };
+    await mirror(b, 'lineup');
+    return { saved: true, linked: twinsOf(b).map(t => t.id) };
   };
 
   /** Freezes the pre-match model, leg chances and suggestions at kick-off, so the Leg tracker grades what was suggested. */
@@ -635,6 +640,7 @@
       default: throw new Error('Unknown clock phase');
     }
     await put(b);
+    await mirror(b, p.phase);
     return b.clock;
   };
   function settleBuilder(b) {
@@ -646,6 +652,88 @@
       if (E.isPlayerType(s.type) && !E.playerCounts(b, K.st, l)) s.result = 'void';
     });
   }
+
+
+  /* ----- one match, several bets: builders on the same game share one match feed, and accas with that game take its score ----- */
+  const feedKey = b => b.match.home + '|' + b.match.away + '|' + b.date;
+  function twinsOf(b) {
+    if (!b || b.type !== 'builder' || b.legacy || !b.match || !b.match.home) return [];
+    return L.bets().filter(x => x.id !== b.id && x.type === 'builder' && !x.legacy && x.match && x.match.home === b.match.home && x.match.away === b.match.away && x.date === b.date);
+  }
+  function accaFixture(a, b) {
+    if (a.type !== 'acca' || a.legacy) return null;
+    return (a.fixtures || []).find(f => f.home === b.match.home && f.away === b.match.away && (f.ko ? dayKey(f.ko) === b.date : a.date === b.date)) || null;
+  }
+  const accasFor = b => b && b.type === 'builder' && !b.legacy && b.match && b.match.home ? L.bets().filter(a => accaFixture(a, b)) : [];
+  /** The builder that feeds an acca game, if there is one. */
+  function feederOf(a, f) {
+    return L.bets().filter(b => b.type === 'builder' && !b.legacy && b.match && b.match.home === f.home && b.match.away === f.away && accaFixture(a, b) === f)
+      .sort((x, y) => String(x.id).localeCompare(String(y.id), undefined, { numeric: true }))[0] || null;
+  }
+  const evSig = e => [e.kind, e.side, e.player || '', e.assist || '', e.on || '', e.off || '', String(e.minute || '').replace(/'+$/, '')].join('|');
+  const luSize = x => ['home', 'away'].reduce((n, k) => n + (((x.lineups || {})[k] || {}).xi || []).length, 0);
+
+  /** The first time two bets on one match meet, their logs are merged so nothing either had is lost. After that the bet you update leads. */
+  async function joinFeed(b, tw) {
+    const key = feedKey(b);
+    if (![b].concat(tw).some(x => x.feed !== key)) return;
+    const all = (b.events || []).slice(), seen = new Set(all.map(evSig));
+    tw.forEach(t => (t.events || []).forEach(e => { const g = evSig(e); if (!seen.has(g)) { seen.add(g); all.push(clone(e)); } }));
+    b.events = all.sort((x, y) => x.t - y.t);
+    const best = [b].concat(tw).reduce((a, x) => luSize(x) > luSize(a) ? x : a, b);
+    if (best !== b) { b.lineups = clone(best.lineups); if (best.shape) b.shape = clone(best.shape); }
+    ['home', 'away'].forEach(k => { const lu = b.lineups[k] || (b.lineups[k] = { xi: [], subs: [], nums: {} }); lu.nums = lu.nums || {}; tw.forEach(t => Object.assign(lu.nums, Object.assign({}, ((t.lineups || {})[k] || {}).nums || {}, lu.nums))); });
+    if (!(b.clock && b.clock.ko)) { const c = tw.find(x => x.clock && x.clock.ko); if (c) { lockAtKickoff(b); b.clock = clone(c.clock); b.status = c.status; if (b.clock.ft && !b.settledAt) settleBuilder(b); } }
+    if (!b.match.referee) { const r = tw.find(x => x.match.referee); if (r) b.match.referee = r.match.referee; }
+    b.feed = key;
+    await put(b);
+  }
+
+  /** Copies the match (line-ups, clock, log, referee) from b to every other bet on the same game. Each bet keeps its own legs, money, chances and settlement. */
+  async function mirror(b, phase) {
+    if (!b || b.type !== 'builder' || b.legacy || !b.match || !b.match.home) return;
+    const tw = twinsOf(b);
+    if (tw.length && phase !== 'reset') await joinFeed(b, tw);
+    const key = feedKey(b);
+    for (const t of tw) {
+      t.events = clone(b.events || []);
+      t.lineups = clone(b.lineups || { home: { xi: [], subs: [], nums: {} }, away: { xi: [], subs: [], nums: {} } });
+      if (b.shape) t.shape = clone(b.shape); else delete t.shape;
+      if (b.match.referee) t.match.referee = b.match.referee;
+      if (b.match.kickoff && !t.match.kickoff) t.match.kickoff = b.match.kickoff;
+      const c = clone(b.clock || {});
+      if (phase === 'reset') { delete t.locked; delete t.suggestedLocked; (t.legs || []).forEach(l => delete l.model); t.heartbeat = []; delete t.settledAt; }
+      else if (c.ko) lockAtKickoff(t);
+      t.clock = c; t.status = b.status;
+      if (c.ft) { if (phase === 'ft' || !t.settledAt) settleBuilder(t); } else delete t.settledAt;
+      t.feed = key;
+      await put(t);
+      try { heartbeat(t, computeBuilder(t)); } catch (e) {}
+    }
+    for (const a of accasFor(b)) {
+      const f = accaFixture(a, b), lead = feederOf(a, f);
+      if (lead && feedKey(lead) !== key) continue;
+      (a.events || []).filter(e => e.src === key && e.fixture === f.id).forEach(e => {
+        const k = e.side === 'h' ? 'homeScorers' : 'awayScorers', parts = String(f[k] || '').split(', ').filter(Boolean), j = parts.lastIndexOf(e.entry);
+        if (j >= 0) parts.splice(j, 1);
+        f[k] = parts.join(', ');
+      });
+      a.events = (a.events || []).filter(e => !(e.src === key && e.fixture === f.id));
+      (b.events || []).filter(e => e.kind === 'goal' || e.kind === 'owngoal').forEach(e => {
+        const who = e.kind === 'owngoal' ? 'Own goal' : E.surname(e.player), m = String(e.minute || '').replace(/'+$/, '');
+        const entry = m && m !== '?' ? who + ' (' + m + "')" : who, k = e.side === 'h' ? 'homeScorers' : 'awayScorers';
+        f[k] = f[k] ? f[k] + ', ' + entry : entry;
+        a.events.push({ id: 'x' + e.id, t: e.t, kind: 'goal', fixture: f.id, side: e.side, entry, desc: 'Goal for ' + (e.side === 'h' ? f.home : f.away) + ': ' + entry, src: key });
+      });
+      a.events.sort((x, y) => x.t - y.t);
+      const c = b.clock || {};
+      f.status = c.ft ? 'Ended' : c.ko ? 'Underway' : phase === 'reset' ? 'Not started' : f.status;
+      const picked = a.fixtures.filter(x => x.pick);
+      if (picked.length && picked.every(x => x.status === 'Ended')) a.settledAt = a.settledAt || new Date().toISOString(); else delete a.settledAt;
+      await put(a);
+    }
+  }
+  L.twinsOf = twinsOf;
 
   function findName(b, side, name) {
     const lu = b.lineups[side === 'h' ? 'home' : 'away'] || {};
@@ -673,13 +761,16 @@
     }
     b.events = (b.events || []).concat(e);
     await put(b);
-    return { desc: eventDesc(b, e) };
+    await mirror(b, 'event');
+    return { desc: eventDesc(b, e), linked: twinsOf(b).map(t => t.id) };
   };
   W_.undo = async p => {
     const b = L.bet(p.tab);
     if (!(b.events || []).length) throw new Error('Nothing to undo');
+    if (b.type === 'acca') { const l = b.events[b.events.length - 1]; if (l.src) throw new Error(fedMsg(b, l)); }
     const e = b.events.pop();
     await put(b);
+    await mirror(b, 'event');
     return { undone: b.type === 'acca' ? e.desc : eventDesc(b, e) };
   };
   W_.editEvent = async p => {
@@ -687,12 +778,14 @@
     const i = (b.events || []).findIndex(e => String(e.t) === String(p.t));
     if (i < 0) throw new Error('That entry is no longer in the log');
     const e = b.events[i];
+    if (b.type === 'acca' && e.src) throw new Error(fedMsg(b, e));
     if (p.op === 'minute') {
       const m = String(p.minute || '').trim().replace(/'+$/, '');
       if (!m) throw new Error('Enter the new minute');
       e.minute = m + "'";
       if (b.type === 'acca') e.desc = e.desc.replace(/\(([^)]*)\)$/, '(' + e.minute + ')');
       await put(b);
+      await mirror(b, 'event');
       return { done: 'Changed: ' + (b.type === 'acca' ? e.desc : eventDesc(b, e)) };
     }
     if (e.kind === 'sub') {
@@ -705,6 +798,7 @@
     }
     b.events.splice(i, 1);
     await put(b);
+    await mirror(b, 'event');
     return { done: 'Deleted: ' + (b.type === 'acca' ? e.desc : eventDesc(b, e)) };
   };
   W_.deleteDraft = async p => {
@@ -768,6 +862,8 @@
   W_.accaEvent = async p => {
     const b = L.bet(p.tab), f = b.fixtures.find(x => Number(x.row) === Number(p.row));
     if (!f) throw new Error('Bad fixture row');
+    const lead = feederOf(b, f);
+    if (lead) throw new Error(f.home + ' v ' + f.away + ' is being followed in ' + lead.id + ', so its goals come from there. Log the goal in ' + lead.id + '.');
     const who = String(p.scorer || '').trim() || 'Goal', minute = String(p.minute || '').trim();
     const entry = minute ? who + ' (' + minute + ')' : who, k = p.side === 'h' ? 'homeScorers' : 'awayScorers';
     f[k] = f[k] ? f[k] + ', ' + entry : entry;
@@ -780,11 +876,14 @@
     const b = L.bet(p.tab), f = b.fixtures.find(x => Number(x.row) === Number(p.row));
     if (!f) throw new Error('Bad fixture row');
     if (['Not started', 'Underway', 'Ended'].indexOf(p.status) < 0) throw new Error('Bad status');
+    const lead = feederOf(b, f);
+    if (lead) throw new Error(f.home + ' v ' + f.away + ' is being followed in ' + lead.id + ', so it kicks off and finishes there.');
     f.status = p.status;
     if (p.status === 'Ended' && b.fixtures.filter(x => x.pick).every(x => x.status === 'Ended')) b.settledAt = new Date().toISOString();
     await put(b);
     return { status: p.status };
   };
+  function fedMsg(a, e) { const f = (a.fixtures || []).find(x => x.id === e.fixture), lead = f && feederOf(a, f); return 'That goal came from ' + (lead ? lead.id : 'a bet builder on the same game') + '. Change it there and the acca follows.'; }
   W_.refreshModel = async () => { const r = await L.remote('refreshModel', {}); await L.refreshRef(true); return r; };
   L.writes = W_;
 

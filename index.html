@@ -478,12 +478,12 @@ html.nosplash #splash{display:none}
 <div class="toast" id="toast"></div>
 <div class="fx" id="fx" aria-live="polite"></div>
 
-<script src="engine.js?v=16"></script>
-<script src="local.js?v=16"></script>
-<script src="analytics.js?v=16"></script>
+<script src="engine.js?v=17"></script>
+<script src="local.js?v=17"></script>
+<script src="analytics.js?v=17"></script>
 <script>
 'use strict';
-const APP_VERSION = '12 (13 Dec, runs on your phone)';
+const APP_VERSION = '13 (14 Dec, shared match feed)';
 /* ================= basics ================= */
 const $ = s => document.querySelector(s);
 const h = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1003,6 +1003,7 @@ function drawMatch(d) {
   </div>`;
 
   if (d.banner) html += `<div class="note small"><b>${h(d.banner)}</b></div>`;
+  html += linkedHtml(d);
   const rv = builderReview(d), ended = cs.phase === 'ft';
   if (rv) html += `<div class="sec">Post-match review</div><div class="card">${rv.map((x, i) => `<div class="small" style="padding:6px 0;${i ? 'border-top:1px solid var(--line)' : ''}">${x}</div>`).join('')}</div>`;
 
@@ -1341,6 +1342,17 @@ A.evSave = () => {
   closeSheet();
   saveEvent(p, true);
 };
+/* Bets on the same game share one match feed. */
+function linkedHtml(d) {
+  const tw = d.linked || [], ac = d.feedsAccas || [];
+  if (!tw.length && !ac.length) return '';
+  const link = id => `<a href="#m/${encodeURIComponent(id)}"><b>${h(id)}</b></a>`;
+  const list = a => a.length < 2 ? link(a[0]) : a.slice(0, -1).map(link).join(', ') + ' and ' + link(a[a.length - 1]);
+  const parts = [];
+  if (tw.length) parts.push('Shares this match with ' + list(tw) + '. Line-ups, the clock and everything you log here go to ' + (tw.length > 1 ? 'all of them' : 'both') + '; each bet keeps its own legs and money.');
+  if (ac.length) parts.push('The score and full time also go to ' + list(ac) + '.');
+  return `<div class="note small linknote">${parts.join(' ')}</div>`;
+}
 /* The animation plays straight away while the sheet saves in the background. */
 async function saveEvent(p, animate) {
   const shown = animate ? playFx(fxForEvent(p)) : Promise.resolve();
@@ -1451,7 +1463,7 @@ function drawAcca(d) {
       </div>
       ${(f.homeScorers || f.awayScorers) ? `<div class="row tiny mute"><div class="grow">${h(f.homeScorers)}</div><div class="grow" style="text-align:right">${h(f.awayScorers)}</div></div>` : ''}
       <div class="row between small" style="margin-top:8px"><span>Your pick: <b>${h(f.pick === 'Home' ? f.home : f.pick === 'Away' ? f.away : f.pick || '-')}</b>${f.odds ? ' at ' + h(f.odds) : ''}</span>${statusPill(f.result)}</div>
-      ${live ? `<div class="grid2" style="margin-top:10px"><button class="btn ghost sm" data-act="accaGoal" data-row="${f.row}" data-side="h">+ ${h(shortTeam(f.home))} goal</button><button class="btn ghost sm" data-act="accaGoal" data-row="${f.row}" data-side="a">+ ${h(shortTeam(f.away))} goal</button></div>` : ''}
+      ${f.fedBy ? `<div class="tiny mute" style="margin-top:8px">Score and status follow <a href="#m/${encodeURIComponent(f.fedBy)}"><b>${h(f.fedBy)}</b></a>, so log this game there.</div>` : live ? `<div class="grid2" style="margin-top:10px"><button class="btn ghost sm" data-act="accaGoal" data-row="${f.row}" data-side="h">+ ${h(shortTeam(f.home))} goal</button><button class="btn ghost sm" data-act="accaGoal" data-row="${f.row}" data-side="a">+ ${h(shortTeam(f.away))} goal</button></div>` : ''}
     </div>`;
   }).join('');
   if (d.events && d.events.length) html += `<div class="row between" style="margin:4px 4px 12px"><span class="small mute">Last: ${h(d.events[d.events.length - 1].desc)}</span><button class="btn ghost sm" data-act="accaUndo">Undo</button></div>`;
