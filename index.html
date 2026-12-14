@@ -63,6 +63,18 @@ main{padding:14px 14px calc(var(--tab) + var(--safeB) + 24px);max-width:640px;ma
 .tabs a{flex:1;text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0 8px;font-size:11px;font-weight:600;color:var(--mute)}
 .tabs a svg{width:23px;height:23px}
 .tabs a.on{color:var(--accent)}
+.fxbar{position:fixed;bottom:0;left:0;right:0;z-index:31;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:var(--safeB)}
+.fxbar[hidden]{display:none}
+.fxbar a{flex:1;min-width:0;text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 2px 7px;font-size:11px;font-weight:700;color:var(--mute);position:relative}
+.fxbar a b{font-size:15px;color:var(--ink);font-variant-numeric:tabular-nums;line-height:22px}
+.fxbar a.on{color:var(--accent)}
+.fxbar a.on::before{content:"";position:absolute;top:0;left:28%;right:28%;height:3px;border-radius:0 0 3px 3px;background:var(--accent)}
+.fxbar a .ic{width:22px;height:22px}
+.fxbar a b.g{color:var(--green)}.fxbar a b.r{color:var(--red)}
+body.fxmode .tabs{display:none}
+.fxcard{display:block;text-decoration:none;color:inherit}
+.minisb{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.minisb .sc{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
 .card{background:var(--card);border-radius:var(--r);padding:14px;margin-bottom:12px;border:1px solid var(--line)}
 .card.flat{padding:0;overflow:hidden}
 .sec{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:18px 4px 8px}
@@ -473,17 +485,18 @@ html.nosplash #splash{display:none}
   <a href="#trophy" data-tab="trophy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>Trophy</a>
 </nav>
 
+<nav class="fxbar" id="fxbar" hidden></nav>
 <div class="scrim" id="scrim" data-act="closeSheet"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="grab"></div><div id="sheetBody"></div></div>
 <div class="toast" id="toast"></div>
 <div class="fx" id="fx" aria-live="polite"></div>
 
-<script src="engine.js?v=18"></script>
-<script src="local.js?v=18"></script>
-<script src="analytics.js?v=18"></script>
+<script src="engine.js?v=19"></script>
+<script src="local.js?v=19"></script>
+<script src="analytics.js?v=19"></script>
 <script>
 'use strict';
-const APP_VERSION = '14 (14 Dec, change a match)';
+const APP_VERSION = '15 (14 Dec, match screen)';
 /* ================= basics ================= */
 const $ = s => document.querySelector(s);
 const h = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -599,14 +612,26 @@ function go(hash) { location.hash = hash; }
 
 async function render() {
   clearTimers(); closeSheet();
-  const r = parseHash();
+  const r = parseHash(), myRender = R.renderN = (R.renderN || 0) + 1;
   R.route = r.name; R.args = r.args;
-  const tabOf = { team: '', home: 'home', bets: 'bets', build: 'bets', m: 'bets', a: 'bets', b: 'bets', ab: 'bets', lineup: 'bets', sc: 'bets', insights: 'insights', tracker: 'insights', ins: 'insights', trophy: 'trophy', settings: '' };
+  if (/^(m|fx|fxb|b|lineup|sc)$/.test(r.name) && r.args[0] && window.LOCAL) {
+    startLocal();
+    if (LOCAL.state.ready) { try { await Promise.race([LOCAL.ready(), new Promise(res => setTimeout(res, 4000))]); } catch (e) {} }
+    if (myRender !== R.renderN) return;
+  }
+  const grouped = /^(m|fx|fxb|b|lineup|sc)$/.test(r.name) && r.args[0] && fxTabs(r.args[0]).length > 1;
+  if (r.name === 'm' && grouped) r.name = 'fx';
+  if ((r.name === 'fxb' || r.name === 'fx') && !grouped) r.name = 'm';
+  R.route = r.name;
+  M.mode = r.name === 'fx' ? 'fx' : r.name === 'fxb' ? 'bet' : 'full';
+  fxChrome(grouped ? r.args[0] : null, r.name);
+  const tabOf = { team: '', home: 'home', bets: 'bets', build: 'bets', m: 'bets', fx: 'bets', fxb: 'bets', a: 'bets', b: 'bets', ab: 'bets', lineup: 'bets', sc: 'bets', insights: 'insights', tracker: 'insights', ins: 'insights', trophy: 'trophy', settings: '' };
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tabOf[r.name]));
   window.scrollTo(0, 0);
   if (!store.url && !window.BC_MOCK && r.name !== 'settings') { return viewSetup(); }
-  const views = { team: viewTeam, home: viewHome, bets: viewBets, build: viewBets, m: viewMatch, a: viewAcca, b: viewBuilder, ab: viewAccaBuild, lineup: viewLineup, sc: viewScout, insights: viewInsights, tracker: viewInsights, ins: viewInsightPage, trophy: viewTrophy, settings: viewSettings };
+  const views = { team: viewTeam, home: viewHome, bets: viewBets, build: viewBets, m: viewMatch, fx: viewMatch, fxb: viewMatch, a: viewAcca, b: viewBuilder, ab: viewAccaBuild, lineup: viewLineup, sc: viewScout, insights: viewInsights, tracker: viewInsights, ins: viewInsightPage, trophy: viewTrophy, settings: viewSettings };
   (views[r.name] || viewHome)(...r.args);
+  if (grouped && /^(fx|lineup|sc)$/.test(r.name)) { try { const m = LOCAL.bet(r.args[0]).match; setTitle(shortTeam(m.home) + ' v ' + shortTeam(m.away), true); } catch (e) {} }
 }
 window.addEventListener('hashchange', render);
 
@@ -739,7 +764,7 @@ function viewHome() {
   load('home', 'home', {}, drawHome);
   R.timers.push(setInterval(() => { if (!document.hidden && R.routeKey === 'home') load('home', 'home', {}, drawHome, {quiet: true, noCache: true}); }, 90000));
 }
-function betHref(tab, live) { return /^Acca /.test(tab) ? '#a/' + encodeURIComponent(tab) : (live ? '#m/' : '#b/') + encodeURIComponent(tab); }
+function betHref(tab, live) { return /^Acca /.test(tab) ? '#a/' + encodeURIComponent(tab) : fxTabs(tab).length > 1 ? '#fxb/' + encodeURIComponent(tab) : (live ? '#m/' : '#b/') + encodeURIComponent(tab); }
 function betSub(b) {
   const free = /^£?0(\.00)?$/.test(String(b.stake).trim());
   return `${h(b.legs)} legs · ${h(free ? 'Free bet' : b.stake)} at ${h(b.odds)}`;
@@ -766,7 +791,7 @@ function drawHome(d) {
   const title = b => { const m = md[b.tab] || {}; return m.home ? `${h(shortTeam(m.home))} v ${h(shortTeam(m.away))}` : h(b.tab); };
   let html = '';
   const next = upcoming.map(b => ({ b, ko: (md[b.tab] || {}).ko })).filter(x => x.ko && new Date(x.ko) > Date.now())[0];
-  if (next) html += `<a class="hero" href="${betHref(next.b.tab, false)}"><div class="tiny" style="opacity:.75;letter-spacing:.06em">NEXT KICK-OFF</div><div class="hv">${title(next.b)}</div><div class="small"><b id="cdown" data-ko="${h(next.ko)}">${h(countdown(next.ko))}</b> · ${h(new Date(next.ko).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }))} · ${h(next.b.tab)}</div></a>`;
+  if (next) html += `<a class="hero" href="${fxTabs(next.b.tab).length > 1 ? '#fx/' + encodeURIComponent(next.b.tab) : betHref(next.b.tab, false)}"><div class="tiny" style="opacity:.75;letter-spacing:.06em">NEXT KICK-OFF</div><div class="hv">${title(next.b)}</div><div class="small"><b id="cdown" data-ko="${h(next.ko)}">${h(countdown(next.ko))}</b> · ${h(new Date(next.ko).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }))} · ${h(next.b.tab)}</div></a>`;
   html += `<div class="tiles">
     <div class="tile"><div class="k">Profit / loss</div><div class="v ${plClass(pl)}">${h(pl || '-')}</div></div>
     <div class="tile"><div class="k">Won - lost</div><div class="v">${h(st['WON - LOST'] || '-')}</div></div>
@@ -778,16 +803,24 @@ function drawHome(d) {
   }
   html += `<div class="grid2" style="margin-bottom:6px"><button class="btn" data-act="newBuilder">New bet builder</button><button class="btn ghost" data-act="newAcca">New acca</button></div>`;
   html += '<div class="sec">Live now</div>';
-  html += live.length ? `<div class="hscroll">${live.map(b => `
+  const groups = list => { const out = [], at = {}; list.forEach(b => { const k = fxTabs(b.tab).join(','); if (at[k] === undefined) { at[k] = out.length; out.push([b]); } else out[at[k]].push(b); }); return out.map(g => g.sort((x, y) => num(x.tab) - num(y.tab))); };
+  const fxHref = g => '#fx/' + encodeURIComponent(g[0].tab);
+  const liveCard = g => g.length < 2 ? null : `
+    <a class="card scard" href="${fxHref(g)}">
+      <div class="row between"><span class="b">${title(g[0])}</span><span class="pill n">Live</span></div>
+      <div class="small mute" style="margin:2px 0 6px">${g.length} bets on this match</div>
+      ${g.map(b => `<div class="row between small" style="margin-top:4px"><span>${h(b.tab.replace('Builder ', 'Bet '))} ${legDots((md[b.tab] || {}).legs)}</span><span class="mute">${h(b.onTrack)} of ${h(b.legs)}</span></div>`).join('')}
+    </a>`;
+  html += live.length ? `<div class="hscroll">${groups(live).map(g => liveCard(g) || g.map(b => `
     <a class="card scard" href="${betHref(b.tab, true)}">
       <div class="row between"><span class="b">${title(b)}</span><span class="pill n">Live</span></div>
       <div class="small mute" style="margin:2px 0 8px">${h(b.tab)}</div>
       ${legDots((md[b.tab] || {}).legs)}
       <div class="row between small" style="margin-top:8px"><span class="mute">${h(b.onTrack)} of ${h(b.legs)} on track</span><b class="pos">${h(b.potential)}</b></div>
-    </a>`).join('')}</div>` : '<div class="card mute small">Nothing in play right now.</div>';
+    </a>`).join('')).join('')}</div>` : '<div class="card mute small">Nothing in play right now.</div>';
   if (upcoming.length || fresh.length) {
     html += '<div class="sec">Coming up</div><div class="card flat list">';
-    html += upcoming.map(b => { const m = md[b.tab] || {}; return `<a class="item" href="${betHref(b.tab, false)}"><div class="grow"><div class="row between"><span class="b">${title(b)}</span><span class="small mute">${h(countdown(m.ko))}</span></div><div class="small mute">${h(b.tab)} · ${betSub(b)}</div></div></a>`; }).join('');
+    html += groups(upcoming).map(g => { const b = g[0], m = md[b.tab] || {}; return `<a class="item" href="${g.length > 1 ? fxHref(g) : betHref(b.tab, false)}"><div class="grow"><div class="row between"><span class="b">${title(b)}</span><span class="small mute">${h(countdown(m.ko))}</span></div><div class="small mute">${g.length > 1 ? g.length + ' bets: ' + g.map(x => h(x.tab.replace('Builder ', 'Bet ')) + ' ' + h(x.stake) + ' at ' + h(x.odds)).join(', ') : h(b.tab) + ' · ' + betSub(b)}</div></div></a>`; }).join('');
     html += fresh.map(n => `<a class="item" href="#b/${encodeURIComponent(n)}"><div class="grow"><div class="b">${h(n)}</div><div class="small mute">No bet on it yet</div></div><span class="pill">Set up</span></a>`).join('');
     html += '</div>';
   }
@@ -909,7 +942,8 @@ function tickClock() {
   el.innerHTML = h(cs.big) + (cs.extra ? '<small>' + h(cs.extra) + '</small>' : '');
   $('#clockL').textContent = cs.label;
   const ctrlKey = cs.phase + (cs.phase === '2h' && cs.sec >= 84 * 60 ? 'late' : '');
-  if (ctrlKey !== M.ctrlKey) { M.ctrlKey = ctrlKey; $('#ctrl').innerHTML = clockControls(cs); }
+  const ctrl = $('#ctrl');
+  if (ctrl && ctrlKey !== M.ctrlKey) { M.ctrlKey = ctrlKey; ctrl.innerHTML = clockControls(cs); }
 }
 
 function clockControls(cs) {
@@ -982,6 +1016,8 @@ function legPill(s) {
 
 function drawMatch(d) {
   M.d = d; M.ctrlKey = '';
+  const mode = M.mode || 'full', showBet = mode !== 'fx', showMatch = mode !== 'bet';
+  if (mode === 'fx') setTitle(shortTeam(d.home) + ' v ' + shortTeam(d.away), true);
   const cs = clockState(d);
   const legs = d.legs.filter(l => l.type);
   const chance = d.money.chanceNow || '';
@@ -990,7 +1026,7 @@ function drawMatch(d) {
   const ghost = d.money.ghost;
   const won = legs.filter(l => /^won|^winning/i.test(l.status)).length;
   const prev = M.prevScore; M.prevScore = { tab: d.tab, h: Number(d.score.home) || 0, a: Number(d.score.away) || 0 };
-  let html = `
+  let html = mode === 'bet' ? `<div class="card minisb"><span class="b">${h(teamCode(d.home))} <span class="sc">${h(d.score.home || 0)} - ${h(d.score.away || 0)}</span> ${h(teamCode(d.away))}</span><span class="small mute" style="text-align:right"><b id="clockC"></b><br><span id="clockL"></span></span></div>` : `
   <div class="scoreboard">
     <div class="sb-teams">
       <div class="sb-team"><i class="bar" style="--c:${teamColour(d.home)}"></i><span class="code">${h(teamCode(d.home))}</span><a class="nm" href="#team/${encodeURIComponent(d.home)}" style="color:inherit;text-decoration:none">${h(d.home)}</a></div>
@@ -1002,9 +1038,12 @@ function drawMatch(d) {
     <div class="sb-ctrl" id="ctrl"></div>
   </div>`;
 
+  const ended = cs.phase === 'ft';
+  if (mode === 'fx') html += `<div class="sec">Your bets on this match</div><div id="fxCards">${fxCardsHtml(FXM.data && FXM.data.tabs.indexOf(d.tab) >= 0 ? FXM.data : null)}</div>`;
+  if (showBet) {
   if (d.banner) html += `<div class="note small"><b>${h(d.banner)}</b></div>`;
-  html += linkedHtml(d);
-  const rv = builderReview(d), ended = cs.phase === 'ft';
+  if (mode === 'full') html += linkedHtml(d);
+  const rv = builderReview(d);
   if (rv) html += `<div class="sec">Post-match review</div><div class="card">${rv.map((x, i) => `<div class="small" style="padding:6px 0;${i ? 'border-top:1px solid var(--line)' : ''}">${x}</div>`).join('')}</div>`;
 
   const frac = cp === null ? 0 : Math.max(0, Math.min(1, cp / 100)), arcCol = cp === null ? 'var(--line)' : cp >= 40 ? 'var(--green)' : cp >= 15 ? 'var(--amber)' : 'var(--red)';
@@ -1023,8 +1062,10 @@ function drawMatch(d) {
     (legs.length ? legs.map(l => `<div class="leg"><div class="n ${legClass(l.status)}">${legIcon(l)}</div><div class="grow"><div class="what">${h(legLine(l))}</div>
       <div class="small mute">${h(l.count)}${l.chanceNow ? ' · ' + h(l.chanceNow) + ' now' : ''}</div></div>${legPill(l.status)}</div>`).join('')
       : `<div class="mute small">No legs yet. <a href="#b/${encodeURIComponent(d.tab)}">Build the bet</a></div>`) + '</div>';
+  if (mode === 'bet') html += `<a class="btn ghost wide sm" href="#b/${encodeURIComponent(d.tab)}">Change legs and stake</a>`;
+  }
 
-  if (cs.phase !== 'pre') {
+  if (showMatch && cs.phase !== 'pre') {
     const noLineup = !d.lineups.home.starters.some(p => p.name) || !d.lineups.away.starters.some(p => p.name);
     html += `<div class="sec">${ended ? 'Match log' : 'Log what happens'}</div>`;
     if (noLineup) html += `<div class="note small">Add both lineups first so goals and cards go to the right players. <a href="#lineup/${encodeURIComponent(d.tab)}"><b>Add lineups</b></a></div>`;
@@ -1043,7 +1084,7 @@ function drawMatch(d) {
     html += ended ? `<details class="card"><summary>Add or fix an entry</summary>${grid}${logCard}</details>` : (noLineup ? '' : pitchHtml(d)) + grid + logCard;
   }
 
-  if (legs.length && cs.phase !== 'pre' && !ended) {
+  if (showBet && legs.length && cs.phase !== 'pre' && !ended) {
     html += `<details class="card" ${d.money.offer || d.money.cashed ? 'open' : ''}><summary>Cash out check${d.money.range ? `<span class="small mute" style="font-weight:500;margin-left:auto;margin-right:8px">fair ${h(String(d.money.range).split('·')[0].trim())}</span>` : ''}</summary>
       <div class="row"><input class="in grow" id="coOffer" type="number" inputmode="decimal" step="0.01" placeholder="Offer on screen (£)" value="${h(String(d.money.offer || '').replace(/[£,]/g, ''))}"><button class="btn" data-act="coCheck">Check</button></div>
       <div class="small" id="coReview" style="margin-top:10px">${h(d.money.review)}</div>
@@ -1051,14 +1092,15 @@ function drawMatch(d) {
       ${d.money.didPay ? `<div class="small" style="margin-top:8px">${h(d.money.didPay)}</div>` : ''}
     </details>`;
   }
-  if (d.commentary) html += `<details class="card"><summary>Commentary</summary><div class="small pre">${h(d.commentary)}</div></details>`;
+  if (showBet && d.commentary) html += `<details class="card"><summary>Commentary</summary><div class="small pre">${h(d.commentary)}</div></details>`;
   const hb = (cache.get('home') || { v: { bets: [] } }).v.bets.find(b => b.tab === d.tab);
-  if (hb && /^(won|lost)/i.test(hb.outcome)) html += `<button class="btn wide" data-act="replay" data-tab="${h(d.tab)}" style="margin-bottom:8px">Show the result</button>`;
+  if (showBet && hb && /^(won|lost)/i.test(hb.outcome)) html += `<button class="btn wide" data-act="replay" data-tab="${h(d.tab)}" style="margin-bottom:8px">Show the result</button>`;
   if (cs.phase === 'ft' || (legs.length && legs.every(l => /^(won|lost|void)/i.test(l.status)))) settleSoon();
-  if (cs.phase !== 'pre') html += `<button class="btn ghost wide sm" data-act="matchMenu" style="margin-top:6px">Match options</button>`;
-  html = betNav(d, 'm') + html;
+  if (showMatch && cs.phase !== 'pre') html += `<button class="btn ghost wide sm" data-act="matchMenu" style="margin-top:6px">Match options</button>`;
+  html = betNav(d, mode === 'fx' ? 'fx' : mode === 'bet' ? 'fxb' : 'm') + html;
   $('#view').innerHTML = html;
   tickClock();
+  if (mode !== 'full') fxFetch();
 }
 /* ---------- pitch view: tap a player to log ---------- */
 function onPitch(d, side) {
@@ -1588,8 +1630,57 @@ A.newBuilderGo = el => busy(el, async () => {
 });
 
 /* ================= bet screens: section bar ================= */
+/* ---------- one match, several bets ---------- */
+function fxTabs(tab) {
+  try { if (!window.LOCAL || !LOCAL.state.ready || !/^Builder /.test(tab)) return [tab]; return [tab].concat(LOCAL.twinsOf(LOCAL.bet(tab)).map(t => t.id)).sort((a, b) => num(a) - num(b)); }
+  catch (e) { return [tab]; }
+}
+const FXM = {};
+/** The bottom bar on a shared match: the match itself, then one button per bet with its live chance. */
+function fxChrome(tab, route) {
+  const bar = $('#fxbar');
+  document.body.classList.toggle('fxmode', !!tab);
+  if (!tab) { bar.hidden = true; FXM.tab = null; return; }
+  FXM.tab = tab; FXM.route = route;
+  bar.hidden = false;
+  fxBarDraw(FXM.data && FXM.data.tabs.indexOf(tab) >= 0 ? FXM.data : null);
+  fxFetch();
+}
+function fxFetch() {
+  const tab = FXM.tab;
+  if (!tab) return;
+  api('fixture', { tab }).then(f => { FXM.data = f; if (FXM.tab === tab) { fxBarDraw(f); const c = $('#fxCards'); if (c) c.innerHTML = fxCardsHtml(f); } }).catch(() => {});
+}
+function fxBarDraw(f) {
+  const tab = FXM.tab, route = FXM.route, tabs = f ? f.tabs : fxTabs(tab);
+  const onMatch = route !== 'fxb' && route !== 'b';
+  const ball = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7l4 3-1.5 5h-5L8 10z"/></svg>';
+  const tone = o => /^won/i.test(o) ? 'g' : /^lost/i.test(o) ? 'r' : '';
+  const items = tabs.map(t => {
+    const b = f && f.bets.find(x => x.tab === t), cp = b ? pct(b.chance) : null;
+    const val = !b ? '-' : /^(won|lost)/i.test(b.outcome) ? b.outcome : cp !== null ? (cp < 10 ? cp.toFixed(1) : Math.round(cp)) + '%' : '-';
+    return `<a href="#fxb/${encodeURIComponent(t)}" class="${!onMatch && t === tab ? 'on' : ''}"><b class="${b ? tone(b.outcome) : ''}">${h(val)}</b>${h(t.replace('Builder ', 'Bet '))}</a>`;
+  });
+  $('#fxbar').innerHTML = `<a href="#fx/${encodeURIComponent(tab)}" class="${onMatch ? 'on' : ''}">${ball}Match</a>` + items.join('');
+}
+function fxCardsHtml(f) {
+  if (!f) return '<div class="card"><div class="skel"></div><div class="skel"></div></div>';
+  return f.bets.map(b => {
+    const cp = pct(b.chance), done = /^(won|lost)/i.test(b.outcome);
+    return `<a class="card fxcard" href="#fxb/${encodeURIComponent(b.tab)}">
+      <div class="row between"><span class="b">${h(b.tab)}</span>${statusPill(b.cashed ? 'Cashed out' : b.outcome === 'Not started' ? '' : b.outcome)}</div>
+      <div class="small mute" style="margin:2px 0 8px">${h(b.stake || '-')}${b.free ? ' free bet' : ''} at ${h(b.odds || '-')} · returns ${h(b.ret || '-')}</div>
+      <div class="row between">${legDots(b.legs.map(l => l.status))}<span class="small">${done ? '' : `<b>${cp !== null ? h(cp.toFixed(1)) + '%' : '-'}</b> <span class="mute">chance</span>`}</span></div>
+      <div class="small mute" style="margin-top:6px">${b.n ? h(b.onTrack) + ' of ' + h(b.n) + ' legs on track' : 'No legs yet'} · <b style="color:var(--accent)">Open</b></div>
+    </a>`;
+  }).join('');
+}
 function betNav(d, cur) {
   const t = encodeURIComponent(d.tab);
+  if (!/^Acca /.test(d.tab) && fxTabs(d.tab).length > 1) {
+    const it = cur === 'b' || cur === 'fxb' ? [['fxb', 'Live'], ['b', 'Legs and stake']] : [['fx', 'Match'], ['lineup', 'Lineups'], ['sc', 'Scouting']];
+    return `<nav class="subnav">${it.map(([k, l]) => `<a class="${k === cur ? 'on' : ''}" href="#${k}/${t}">${l}</a>`).join('')}</nav>`;
+  }
   const items = /^Acca /.test(d.tab) ? [['ab', 'Picks and stake'], ['a', 'Live']] : [['b', 'Bet'], ['m', 'Match'], ['lineup', 'Lineups'], ['sc', 'Scouting']];
   return `<nav class="subnav">${items.map(([k, l]) => `<a class="${k === cur ? 'on' : ''}" href="#${k}/${t}">${l}</a>`).join('')}</nav>`;
 }
@@ -3048,7 +3139,7 @@ A.replay = el => replayResult(el.dataset.tab);
 })();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || $('#sheet').classList.contains('on')) return;
-  if (R.route === 'm') refreshMatch(true);
+  if (R.route === 'm' || R.route === 'fx' || R.route === 'fxb') refreshMatch(true);
   else if (R.route === 'a') load('a:' + AC.tab, 'acca', { tab: AC.tab }, drawAcca, { quiet: true, noCache: true });
 });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

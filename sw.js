@@ -1,8 +1,8 @@
 /* Bet Club service worker: keeps the app shell available offline.
    The page itself is fetched fresh when there is signal, so updates arrive straight away.
    Calls to the backend are never cached here. The bets themselves live in IndexedDB, not in this cache. */
-const CACHE = 'betclub-v18';
-const SHELL = ['./', './index.html', './engine.js?v=18', './local.js?v=18', './analytics.js?v=18', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
+const CACHE = 'betclub-v19';
+const SHELL = ['./', './index.html', './engine.js?v=19', './local.js?v=19', './analytics.js?v=19', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
   './sounds/goal.mp3', './sounds/owngoal.mp3', './sounds/whistle.mp3', './sounds/ooh.mp3', './sounds/corner.mp3', './sounds/sub.mp3',
   './fonts/inter-latin-400-normal.woff2', './fonts/inter-latin-500-normal.woff2', './fonts/inter-latin-600-normal.woff2', './fonts/inter-latin-700-normal.woff2', './fonts/inter-latin-800-normal.woff2',
   './fonts/barlow-condensed-latin-600-normal.woff2', './fonts/barlow-condensed-latin-700-normal.woff2', './fonts/barlow-condensed-latin-800-normal.woff2', './fonts/barlow-condensed-latin-800-italic.woff2'];

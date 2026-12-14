@@ -541,6 +541,19 @@
     const bets = L.bets().filter(b => b.match && (b.match.home === team || b.match.away === team)).map(b => ({ tab: b.id, match: b.match.home + ' v ' + b.match.away }));
     return { team, stats, rating: rt ? [team, rt.att.toFixed(2), rt.def.toFixed(2), rt.overall.toFixed(2)] : null, form, out, top, bets };
   };
+  /** Every bet on one match, for the match screen's bet cards and bottom bar. */
+  R_.fixture = p => {
+    const b = L.bet(p.tab);
+    const all = [b].concat(twinsOf(b)).sort((x, y) => String(x.id).localeCompare(String(y.id), undefined, { numeric: true }));
+    return {
+      home: b.match.home, away: b.match.away, tabs: all.map(x => x.id),
+      bets: all.map(x => {
+        const v = builderView(x), K = computeBuilder(x), legs = v.legs.filter(l => l.type);
+        return { tab: x.id, stake: v.money.stake, odds: v.money.odds, free: v.money.free, ret: v.money.ret, chance: v.money.chanceNow, banner: v.banner, outcome: K.outcome,
+          cashed: v.money.cashed, legs: legs.map(l => ({ desc: l.desc, status: l.status })), onTrack: legs.filter(l => /^(won|winning)$/.test(l.status)).length, n: legs.length };
+      })
+    };
+  };
   L.reads = R_;
 
   /* ================= writes ================= */
