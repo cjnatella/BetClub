@@ -491,12 +491,12 @@ html.nosplash #splash{display:none}
 <div class="toast" id="toast"></div>
 <div class="fx" id="fx" aria-live="polite"></div>
 
-<script src="engine.js?v=19"></script>
-<script src="local.js?v=19"></script>
-<script src="analytics.js?v=19"></script>
+<script src="engine.js?v=20"></script>
+<script src="local.js?v=20"></script>
+<script src="analytics.js?v=20"></script>
 <script>
 'use strict';
-const APP_VERSION = '15 (14 Dec, match screen)';
+const APP_VERSION = '16 (26 Dec, clock correction)';
 /* ================= basics ================= */
 const $ = s => document.querySelector(s);
 const h = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -941,7 +941,7 @@ function tickClock() {
   if (!el) return;
   el.innerHTML = h(cs.big) + (cs.extra ? '<small>' + h(cs.extra) + '</small>' : '');
   $('#clockL').textContent = cs.label;
-  const ctrlKey = cs.phase + (cs.phase === '2h' && cs.sec >= 84 * 60 ? 'late' : '');
+  const ctrlKey = cs.phase + (cs.phase === 'sheet' ? cs.minute : '') + (cs.phase === '2h' && cs.sec >= 84 * 60 ? 'late' : '');
   const ctrl = $('#ctrl');
   if (ctrl && ctrlKey !== M.ctrlKey) { M.ctrlKey = ctrlKey; ctrl.innerHTML = clockControls(cs); }
 }
@@ -949,22 +949,23 @@ function tickClock() {
 function clockControls(cs) {
   const c = (M.d && M.d.clock) || {};
   const lateChips = `<div class="chips" style="justify-content:center">${[0, 1, 2, 5, 10].map(n => `<button class="chip ${M.late === n ? 'on' : ''}" data-act="late" data-n="${n}">${n ? n + ' min ago' : 'Now'}</button>`).join('')}</div>`;
+  const nudge = `<div class="chips" style="justify-content:center"><span class="small" style="opacity:.8;align-self:center">Clock out?</span><button class="chip" data-act="nudge" data-n="-1">1 min back</button><button class="chip" data-act="nudge" data-n="1">1 min on</button></div>`;
   switch (cs.phase) {
     case 'sheet': {
       const m = parseInt(cs.minute, 10) || 0;
-      if (m > 0 && m <= 45) return `<button class="btn" data-act="pickup" data-m="${m}">Run the clock from minute ${m}</button><button class="btn alt sm" data-act="clock" data-phase="ko">Kick-off was just now</button>`;
+      if (m > 0 && m <= 45) return `<button class="btn" data-act="pickup" data-m="${m}">Run the clock from minute ${m}</button><div class="small" style="text-align:center;opacity:.8">Kicked off late? Tap the minute it's really on</div><div class="chips" style="justify-content:center">${[5, 4, 3, 2, 1].map(n => m - n).filter(n => n >= 0).map(n => `<button class="chip" data-act="pickup" data-m="${n}">${n ? n + "'" : 'Just now'}</button>`).join('')}</div>`;
       return `<button class="btn" data-act="clock" data-phase="ko">Match started</button>${lateChips}`;
     }
     case 'pre':
       return `<button class="btn" data-act="clock" data-phase="ko">Match started</button>${lateChips}`;
     case '1h':
-      return `<button class="btn" data-act="clock" data-phase="ht">Half time</button>${lateChips}`;
+      return `<button class="btn" data-act="clock" data-phase="ht">Half time</button>${lateChips}${nudge}`;
     case 'ht':
       return `<button class="btn" data-act="clock" data-phase="sh">Second half</button>${lateChips}`;
     case '2h': {
       const near = cs.sec >= 84 * 60;
       const added = near ? `<div class="small" style="text-align:center;opacity:.8">Added time on the board</div><div class="chips" style="justify-content:center">${[3, 4, 5, 6, 7, 8].map(n => `<button class="chip ${Number(c.added) === n ? 'on' : ''}" data-act="added" data-n="${n}">+${n}</button>`).join('')}</div>` : '';
-      return `${added}<button class="btn" data-act="clock" data-phase="ft">Full time</button>`;
+      return `${added}<button class="btn" data-act="clock" data-phase="ft">Full time</button>${nudge}`;
     }
     case 'ft':
       return `<button class="btn alt sm" data-act="clock" data-phase="reopen">Not over? Reopen the match</button>`;
@@ -988,6 +989,12 @@ A.clock = el => busy(el, async () => {
   if (phase === 'reopen') M.d.status = 'Underway';
   M.ctrlKey = ''; tickClock();
   if (!spec) toast(phase === 'reopen' ? 'Match reopened' : 'Saved');
+  refreshMatch(true);
+});
+A.nudge = el => busy(el, async () => {
+  const c = await api('clock', { tab: M.tab, phase: 'nudge', mins: Number(el.dataset.n) });
+  M.d.clock = c; tickClock();
+  toast('Clock moved 1 minute ' + (Number(el.dataset.n) < 0 ? 'back' : 'on'));
   refreshMatch(true);
 });
 A.added = el => busy(el, async () => {

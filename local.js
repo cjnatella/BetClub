@@ -666,6 +666,12 @@
       case 'ko': lockAtKickoff(b); b.clock = { ko: now }; b.status = 'Underway'; break;
       case 'ht': if (!c.ko) throw new Error('Start the match first'); c.ht = now; b.clock = c; break;
       case 'sh': if (!c.ht) throw new Error('Tap Half time first'); c.sh = now; b.clock = c; break;
+      case 'nudge': {
+        const k = c.ft ? '' : c.sh ? 'sh' : c.ht ? '' : c.ko ? 'ko' : '';
+        if (!k) throw new Error('The clock is not running');
+        c[k] = Math.max(k === 'sh' ? c.ht : 0, Math.min(Date.now(), c[k] - Number(p.mins) * 60000));
+        b.clock = c; break;
+      }
       case 'added': c.added = Number(p.mins) || ''; b.clock = c; break;
       case 'ft': c.ft = now; b.clock = c; b.status = 'Ended'; settleBuilder(b); break;
       case 'reopen': delete c.ft; b.clock = c; b.status = 'Underway'; delete b.settledAt; break;
