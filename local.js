@@ -658,6 +658,11 @@
     b.suggested = E.suggest(ctx).slice(0, 6).map(x => ({ type: x.type, pick: x.pick, line: x.line, chance: x.chance, fair: E.fair(x.chance), why: x.why }));
     b.suggestedLocked = true;
   }
+  /** Half time is often tapped late, so it gives way to the real start of the second half, never the other way round. */
+  function tidyClock(c) {
+    if (c.sh && c.ht > c.sh) c.ht = c.sh;
+    if (c.ht && c.ko > c.ht) c.ko = c.ht - 45 * 60000;
+  }
   W_.clock = async p => {
     const b = L.bet(p.tab), c = b.clock || {};
     let now = Number(p.at) || Date.now();
@@ -665,12 +670,22 @@
     switch (p.phase) {
       case 'ko': lockAtKickoff(b); b.clock = { ko: now }; b.status = 'Underway'; break;
       case 'ht': if (!c.ko) throw new Error('Start the match first'); c.ht = now; b.clock = c; break;
-      case 'sh': if (!c.ht) throw new Error('Tap Half time first'); c.sh = now; b.clock = c; break;
+      case 'sh': if (!c.ht) throw new Error('Tap Half time first'); c.sh = now; tidyClock(c); b.clock = c; break;
       case 'nudge': {
         const k = c.ft ? '' : c.sh ? 'sh' : c.ht ? '' : c.ko ? 'ko' : '';
         if (!k) throw new Error('The clock is not running');
-        c[k] = Math.max(k === 'sh' ? c.ht : 0, Math.min(Date.now(), c[k] - Number(p.mins) * 60000));
-        b.clock = c; break;
+        c[k] = Math.min(Date.now(), c[k] - Number(p.mins) * 60000);
+        tidyClock(c); b.clock = c; break;
+      }
+      /* The slider: the minute on the TV clock now, in the half being played. */
+      case 'set': {
+        const second = p.half === '2h', m = Number(p.minute);
+        if (!isFinite(m)) throw new Error('Pick a minute first');
+        if (c.ft) throw new Error('The match is over. Reopen it first');
+        if (!c.ko) { lockAtKickoff(b); b.status = 'Underway'; }
+        const t = Date.now() - Math.max(0, m - (second ? 45 : 0)) * 60000;
+        if (second) { c.sh = t; if (!c.ht) c.ht = t; if (!c.ko) c.ko = t - 62 * 60000; } else c.ko = t;
+        tidyClock(c); b.clock = c; break;
       }
       case 'added': c.added = Number(p.mins) || ''; b.clock = c; break;
       case 'ft': c.ft = now; b.clock = c; b.status = 'Ended'; settleBuilder(b); break;

@@ -151,6 +151,12 @@ details.card[open] summary{margin-bottom:8px}
 .sb-ctrl{margin-top:12px;display:grid;gap:8px}
 .sb-ctrl .btn{background:#fff;color:var(--navy)}
 .sb-ctrl .btn.alt{background:rgba(255,255,255,.14);color:#fff}
+.clk-sl{width:100%;margin:12px 0 10px;text-align:center}
+.clk-sl label{display:block;font-size:13px;opacity:.85;margin-bottom:4px}
+.clk-sl input{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:transparent;touch-action:none}
+.clk-sl input::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:rgba(255,255,255,.28)}
+.clk-sl input::-webkit-slider-thumb{-webkit-appearance:none;width:32px;height:32px;margin-top:-12px;border-radius:50%;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.4)}
+.clk-sl .ends{display:flex;justify-content:space-between;font-size:12px;opacity:.7}
 .sb-ctrl .chips .chip{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2);color:#fff}
 .sb-ctrl .chips .chip.on{background:#fff;color:var(--navy)}
 .sb-meta{display:flex;justify-content:center;gap:14px;font-size:12px;opacity:.8;margin-top:6px}
@@ -491,12 +497,12 @@ html.nosplash #splash{display:none}
 <div class="toast" id="toast"></div>
 <div class="fx" id="fx" aria-live="polite"></div>
 
-<script src="engine.js?v=20"></script>
-<script src="local.js?v=20"></script>
-<script src="analytics.js?v=20"></script>
+<script src="engine.js?v=21"></script>
+<script src="local.js?v=21"></script>
+<script src="analytics.js?v=21"></script>
 <script>
 'use strict';
-const APP_VERSION = '16 (26 Dec, clock correction)';
+const APP_VERSION = '17 (30 Dec, clock slider)';
 /* ================= basics ================= */
 const $ = s => document.querySelector(s);
 const h = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -925,17 +931,17 @@ function halfState(sec, cap, label, phase, c) {
 /* ================= match screen (builder live) ================= */
 const M = { late: 0 };
 function viewMatch(tab) {
-  M.tab = tab; M.late = 0;
+  M.tab = tab; M.late = 0; M.drag = false;
   R.routeKey = 'b:' + tab;
   setTitle(tab, true);
   load(R.routeKey, 'builder', { tab }, drawMatch);
   R.timers.push(setInterval(tickClock, 1000));
-  R.timers.push(setInterval(() => { if (!document.hidden && R.routeKey === 'b:' + tab && !$('#sheet').classList.contains('on')) refreshMatch(true); }, 60000));
+  R.timers.push(setInterval(() => { if (!document.hidden && !M.drag && R.routeKey === 'b:' + tab && !$('#sheet').classList.contains('on')) refreshMatch(true); }, 60000));
 }
 function refreshMatch(quiet) { return load('b:' + M.tab, 'builder', { tab: M.tab }, drawMatch, { quiet: true, noCache: true }); }
 
 function tickClock() {
-  if (!M.d) return;
+  if (!M.d || M.drag) return;
   const cs = clockState(M.d);
   const el = $('#clockC');
   if (!el) return;
@@ -944,24 +950,51 @@ function tickClock() {
   const ctrlKey = cs.phase + (cs.phase === 'sheet' ? cs.minute : '') + (cs.phase === '2h' && cs.sec >= 84 * 60 ? 'late' : '');
   const ctrl = $('#ctrl');
   if (ctrl && ctrlKey !== M.ctrlKey) { M.ctrlKey = ctrlKey; ctrl.innerHTML = clockControls(cs); }
+  const sl = $('#clkSl');
+  if (sl && (cs.phase === '1h' || cs.phase === '2h')) sl.value = Math.floor(cs.sec / 60);
 }
+/* Slide to the minute on the TV; it is saved when you let go. */
+function clockSlider(half, m, text) {
+  const lo = half === '2h' ? 45 : 0, hi = half === '2h' ? 105 : 55;
+  return `<div class="clk-sl"><label for="clkSl">${text}</label><input type="range" id="clkSl" data-half="${half}" min="${lo}" max="${hi}" step="1" value="${Math.max(lo, Math.min(hi, m))}"><div class="ends"><span>${lo}'</span><span>${hi}'</span></div></div>`;
+}
+document.addEventListener('input', e => {
+  if (e.target.id !== 'clkSl') return;
+  M.drag = true;
+  $('#clockC').textContent = e.target.value + ':00';
+  $('#clockL').textContent = 'Let go to set the clock';
+});
+document.addEventListener('change', async e => {
+  const el = e.target;
+  if (el.id !== 'clkSl') return;
+  const tab = M.tab, minute = Number(el.value);
+  await busy(el, async () => {
+    const c = await api('clock', { tab, phase: 'set', half: el.dataset.half, minute });
+    if (M.tab !== tab || !M.d) return;
+    M.d.clock = c; M.d.status = 'Underway'; M.late = 0;
+    toast('Clock set to ' + minute + ':00');
+  });
+  M.drag = false; M.ctrlKey = ''; tickClock();
+  if (M.tab === tab && R.routeKey === 'b:' + tab) refreshMatch(true);
+});
 
 function clockControls(cs) {
   const c = (M.d && M.d.clock) || {};
   const lateChips = `<div class="chips" style="justify-content:center">${[0, 1, 2, 5, 10].map(n => `<button class="chip ${M.late === n ? 'on' : ''}" data-act="late" data-n="${n}">${n ? n + ' min ago' : 'Now'}</button>`).join('')}</div>`;
-  const nudge = `<div class="chips" style="justify-content:center"><span class="small" style="opacity:.8;align-self:center">Clock out?</span><button class="chip" data-act="nudge" data-n="-1">1 min back</button><button class="chip" data-act="nudge" data-n="1">1 min on</button></div>`;
+  const fine = [[-60, '-1 min'], [-10, '-10 sec'], [10, '+10 sec'], [60, '+1 min']];
+  const nudge = clockSlider(cs.phase, Math.floor((cs.sec || 0) / 60), 'Clock wrong? Slide to the minute on the TV') + `<div class="chips" style="justify-content:center">${fine.map(f => `<button class="chip" data-act="nudge" data-n="${f[0]}">${f[1]}</button>`).join('')}</div>`;
   switch (cs.phase) {
     case 'sheet': {
       const m = parseInt(cs.minute, 10) || 0;
       if (m > 0 && m <= 45) return `<button class="btn" data-act="pickup" data-m="${m}">Run the clock from minute ${m}</button><div class="small" style="text-align:center;opacity:.8">Kicked off late? Tap the minute it's really on</div><div class="chips" style="justify-content:center">${[5, 4, 3, 2, 1].map(n => m - n).filter(n => n >= 0).map(n => `<button class="chip" data-act="pickup" data-m="${n}">${n ? n + "'" : 'Just now'}</button>`).join('')}</div>`;
-      return `<button class="btn" data-act="clock" data-phase="ko">Match started</button>${lateChips}`;
+      return clockSlider('2h', m, 'Second half on? Slide to the minute on the TV') + `<button class="btn" data-act="clock" data-phase="ko">Match started</button>${lateChips}`;
     }
     case 'pre':
       return `<button class="btn" data-act="clock" data-phase="ko">Match started</button>${lateChips}`;
     case '1h':
-      return `<button class="btn" data-act="clock" data-phase="ht">Half time</button>${lateChips}${nudge}`;
+      return `<button class="btn" data-act="clock" data-phase="ht">Half time</button>${nudge}`;
     case 'ht':
-      return `<button class="btn" data-act="clock" data-phase="sh">Second half</button>${lateChips}`;
+      return `<button class="btn" data-act="clock" data-phase="sh">Second half</button>${clockSlider('2h', 45, 'Already started? Slide to the minute on the TV')}`;
     case '2h': {
       const near = cs.sec >= 84 * 60;
       const added = near ? `<div class="small" style="text-align:center;opacity:.8">Added time on the board</div><div class="chips" style="justify-content:center">${[3, 4, 5, 6, 7, 8].map(n => `<button class="chip ${Number(c.added) === n ? 'on' : ''}" data-act="added" data-n="${n}">+${n}</button>`).join('')}</div>` : '';
@@ -992,9 +1025,9 @@ A.clock = el => busy(el, async () => {
   refreshMatch(true);
 });
 A.nudge = el => busy(el, async () => {
-  const c = await api('clock', { tab: M.tab, phase: 'nudge', mins: Number(el.dataset.n) });
+  const c = await api('clock', { tab: M.tab, phase: 'nudge', mins: Number(el.dataset.n) / 60 });
   M.d.clock = c; tickClock();
-  toast('Clock moved 1 minute ' + (Number(el.dataset.n) < 0 ? 'back' : 'on'));
+  toast('Clock moved ' + el.textContent);
   refreshMatch(true);
 });
 A.added = el => busy(el, async () => {
